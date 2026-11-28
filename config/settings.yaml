@@ -1,0 +1,105 @@
+# 全局运行模式（系统代码内也会硬锁定为 copilot，绝不允许向真实好友自动发送）
+mode: "copilot"
+
+wechat:
+  # 适配器路线：visual（纯视觉+本地OCR，绕过微信4.2 UIA限制）或 pyweixin（UIA备选）
+  adapter: "visual"
+  # 置顶免滚动策略：0 表示仅扫当前顶部可见置顶会话，不向下翻页滚动，降低风控风险
+  search_pages: 0
+  max_session_pages: 0
+  poll_interval_seconds: 2.0
+  send_delay_seconds: 0.25
+  window_verify_exact: true
+  # 永远静默的系统/非好友会话
+  never_reply_names:
+    - "微信团队"
+    - "微信支付"
+    - "订阅号"
+    - "腾讯新闻"
+    - "服务通知"
+    - "微信游戏"
+    - "公众号"
+    - "服务号"
+    - "文件传输助手"
+
+debounce:
+  min_seconds: 8.0
+  max_seconds: 15.0
+  default_seconds: 10.0
+
+quiet_hours:
+  enabled: true
+  start: "01:00"
+  end: "07:30"
+  action: "record_only"
+
+rate_limit:
+  max_replies_per_hour: 12
+  cooldown_seconds: 20.0
+  dedup_window_seconds: 300
+
+typing:
+  base_delay_min: 2.0
+  base_delay_max: 5.0
+  per_char_seconds: 0.14
+  inter_sentence_min: 1.5
+  inter_sentence_max: 3.0
+  max_sentences: 3
+
+guardrail:
+  l1_sensitive_keywords:
+    - "转账"
+    - "借钱"
+    - "收款"
+    - "付款"
+    - "银行卡"
+    - "密码"
+    - "验证码"
+    - "身份证"
+    - "医院"
+    - "急救"
+    - "合同"
+    - "报价"
+    - "急用钱"
+    - "转我"
+    - "借我"
+    - "打钱"
+    - "借点"
+  l1_sensitive_tags:
+    - "[转账]"
+    - "[红包]"
+    - "[微信转账]"
+    - "[微信红包]"
+  l1_sensitive_types:
+    - "微信转账"
+    - "微信红包"
+  end_phrases:
+    - "好"
+    - "好的"
+    - "好嘞"
+    - "好哒"
+    - "嗯"
+    - "嗯嗯"
+    - "收到"
+    - "ok"
+    - "[ok]"
+    - "拜拜"
+    - "先这样"
+    - "晚安"
+
+memory:
+  short_term_turns: 15
+  summary_trigger_turns: 6
+  fact_top_k: 5
+
+resilience:
+  initial_backoff_seconds: 2.0
+  max_backoff_seconds: 60.0
+  backoff_multiplier: 2.0
+  max_consecutive_errors: 10
+
+paths:
+  db_path: "data/app.db"
+  profiles_dir: "data/profiles"
+  memes_index: "data/memes/index.yaml"
+  log_dir: "logs"

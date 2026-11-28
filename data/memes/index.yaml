@@ -1,0 +1,33 @@
+memes:
+  authoritative:
+    file: "data/memes/authoritative.png"
+    tags:
+      - "权威"
+      - "确实"
+      - "有道理"
+      - "赞同"
+    caption: "权威"
+  laugh_cry:
+    file: "data/memes/laugh_cry.png"
+    tags:
+      - "笑死"
+      - "搞笑"
+      - "离谱"
+      - "哈哈"
+    caption: "笑死我了"
+  ok_doge:
+    file: "data/memes/ok_doge.png"
+    tags:
+      - "收到"
+      - "行"
+      - "没问题"
+      - "妥"
+    caption: "妥了"
+  shocked_cat:
+    file: "data/memes/shocked_cat.png"
+    tags:
+      - "震惊"
+      - "离谱"
+      - "无语"
+      - "不是吧"
+    caption: "瞳孔地震"

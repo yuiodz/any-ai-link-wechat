@@ -1,0 +1,29 @@
+# pyweixin upstream dependencies (kept as fallback adapter)
+bs4>=0.0.1
+emoji>=2.14.1
+markdownify>=1.2.2
+psutil>=5.9.5
+pyautogui>=0.9.54
+pycaw>=20240210
+pywin32>=308
+pywin32-ctypes>=0.2.2
+pywinauto>=0.6.8
+pillow>=10.4.0
+sounddevice>=0.5.1
+soundfile>=0.13.1
+packaging>=23.2
+
+# visual adapter + local offline OCR dependencies
+mss>=10.0.0
+rapidocr-onnxruntime>=1.2.3
+onnxruntime>=1.18.0
+opencv-python>=4.8.0
+numpy>=1.26.0
+
+# wechat-twin-agent dependencies
+pyyaml>=6.0.1
+python-dotenv>=1.0.1
+openai>=1.50.0
+httpx>=0.27.0
+winotify>=1.1.0
+pytest>=8.0.0

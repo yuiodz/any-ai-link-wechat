@@ -1,0 +1,30 @@
+# Python / Virtualenv / Cache
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Secrets & Environment
+.env
+.env.local
+.env.*.local
+
+# Local runtime logs, screenshots, and SQLite databases
+logs/
+*.log
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Personal chat logs & distilled friend profiles (keep sample fixtures only)
+data/raw/*
+!data/raw/sample_friend.txt
+data/profiles/*
+!data/profiles/阿哲.yaml
+
+# Cloned third-party fallback repo (has nested .git)
+vendor/

@@ -1,0 +1,62 @@
+# 微信 4.2 纯视觉适配器相对坐标配置（基于微信主窗口 GetWindowRect 的 0.0~1.0 比例，不依赖固定分辨率）
+# 可先运行 python -m src.tools.check_env --dump-regions 生成 logs/debug_regions.png 肉眼核对并微调
+
+regions:
+  # 左侧会话列表区域（避开最左侧导航图标栏与顶部搜索框，对齐真实4.2竖向分隔线）
+  session_list:
+    x1: 0.068
+    y1: 0.115
+    x2: 0.335
+    y2: 0.945
+
+  # 右侧顶部当前联系人标题栏（避开右上角最小化/最大化/关闭按钮）
+  chat_title:
+    x1: 0.335
+    y1: 0.056
+    x2: 0.840
+    y2: 0.115
+
+  # 右侧聊天消息历史区（紧贴输入框上分隔线 0.765 上方，防止底部新消息被裁切）
+  chat_history:
+    x1: 0.335
+    y1: 0.120
+    x2: 0.988
+    y2: 0.758
+
+  # 底部输入区及工具栏（完整覆盖输入框与底部按钮/多选转发工具栏）
+  input_area:
+    x1: 0.335
+    y1: 0.762
+    x2: 0.988
+    y2: 0.955
+
+  # 输入框安全点击点（相对窗口比例，位于输入框中上部）
+  input_click:
+    x: 0.600
+    y: 0.845
+
+detection:
+  # 仅扫描左侧会话栏顶部 N 个置顶槽位（零滚动；647px窗口实测单行约65px=0.100）
+  pinned_slots: 5
+  slot_height_ratio: 0.100
+  min_red_pixels: 12
+  chat_diff_threshold: 4.0
+
+  # 我方绿色气泡特征色阈值（兼容浅色模式 #95EC69 与深色模式深绿气泡）
+  green_min_g: 105
+  green_min_g_minus_r: 28
+  green_min_g_minus_b: 28
+  green_min_row_pixels: 18
+  green_scan_start_x_ratio: 0.40
+
+  # 非文字图片/梗图块检测参数（左侧消息列）
+  image_block_min_width: 40
+  image_block_min_height: 40
+  image_scan_x1_ratio: 0.11
+  image_scan_x2_ratio: 0.74
+  bg_color_tolerance: 24
+
+  # 多选遮挡关键词
+  multiselect_keywords:
+    - "逐条转发"
+    - "合并转发"

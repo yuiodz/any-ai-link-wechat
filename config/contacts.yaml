@@ -1,0 +1,21 @@
+# 白名单联系人配置（默认全局静默，仅处理 enabled: true 的显式好友）
+# 建议在微信中将这些好友置顶，配合 search_pages: 0 实现免滚动零翻页监听
+
+contacts:
+  阿哲:
+    enabled: true
+    pinned: true
+    relationship: "大学死党"
+    profile: "阿哲.yaml"
+    debounce_seconds: 10.0
+    allow_meme: true
+    notes: "平时聊天极简口语化，经常约烧烤、打游戏"
+
+  同事小陈:
+    enabled: false
+    pinned: false
+    relationship: "同事"
+    profile: "同事小陈.yaml"
+    debounce_seconds: 12.0
+    allow_meme: false
+    notes: "默认关闭，示例如何配置未启用的联系人"
