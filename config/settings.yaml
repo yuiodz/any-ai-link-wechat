@@ -1,6 +1,12 @@
 # 全局运行模式（系统代码内也会硬锁定为 copilot，绝不允许向真实好友自动发送）
 mode: "copilot"
 
+web_panel:
+  enabled: true
+  # 严格仅监听本地回环地址（代码内强制拦截 0.0.0.0）
+  host: "127.0.0.1"
+  port: 8765
+
 wechat:
   # 适配器路线：visual（纯视觉+本地OCR，绕过微信4.2 UIA限制）或 pyweixin（UIA备选）
   adapter: "visual"
@@ -10,6 +16,14 @@ wechat:
   poll_interval_seconds: 2.0
   send_delay_seconds: 0.25
   window_verify_exact: true
+  # 用户键鼠空闲保护（秒）：空闲时间低于此值时绝不抢焦点或写入剪贴板
+  idle_guard_seconds: 8.0
+  # 安全停泊会话：读写白名单好友后自动切回停泊会话，保证新消息红点触发
+  park_session: "文件传输助手"
+  # 剪贴板粘贴发送后等待还原的延迟（秒）
+  clipboard_restore_delay_seconds: 0.3
+  # 机主本人微信昵称列表（建议写入已 gitignore 的 config/settings.local.yaml，避免提交个人昵称）
+  self_names: []
   # 永远静默的系统/非好友会话
   never_reply_names:
     - "微信团队"
@@ -73,6 +87,21 @@ guardrail:
   l1_sensitive_types:
     - "微信转账"
     - "微信红包"
+  special_handoff_types:
+    - "语音通话"
+    - "视频通话"
+    - "文件"
+    - "位置"
+    - "视频号"
+  special_handoff_tags:
+    - "语音通话"
+    - "[文件]"
+    - "[位置]"
+    - "[视频号]"
+  # 纯语音且无法转文字时的默认策略：ask_followup（不脑补并极简追问）或 handoff（直接转人工）
+  voice_policy: "ask_followup"
+  voice_followup_replies:
+    - "刚没方便听 打字说"
   end_phrases:
     - "好"
     - "好的"
@@ -91,6 +120,9 @@ memory:
   short_term_turns: 15
   summary_trigger_turns: 6
   fact_top_k: 5
+  async_fact_extraction: true
+  fact_extract_trigger_turns: 6
+  style_feedback_limit: 5
 
 resilience:
   initial_backoff_seconds: 2.0

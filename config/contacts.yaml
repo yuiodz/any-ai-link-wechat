@@ -1,10 +1,14 @@
 # 白名单联系人配置（默认全局静默，仅处理 enabled: true 的显式好友）
 # 建议在微信中将这些好友置顶，配合 search_pages: 0 实现免滚动零翻页监听
+# 个人真实好友名单建议写入 config/contacts.local.yaml（已加入 .gitignore，不会上传到 GitHub）
+# 双锁说明：仅当 .env 设置 ALLOW_AUTO_SEND=true 且此处 auto_send: true 时，才允许对该联系人自动发送（默认 false，仅生成草稿）
 
 contacts:
   阿哲:
     enabled: true
     pinned: true
+    auto_send: false
+    voice_policy: ""
     relationship: "大学死党"
     profile: "阿哲.yaml"
     debounce_seconds: 10.0
@@ -14,6 +18,8 @@ contacts:
   同事小陈:
     enabled: false
     pinned: false
+    auto_send: false
+    voice_policy: ""
     relationship: "同事"
     profile: "同事小陈.yaml"
     debounce_seconds: 12.0

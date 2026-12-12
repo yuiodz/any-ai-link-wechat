@@ -13,6 +13,18 @@ from src.notifier import Notifier
 DEFAULT_MY_NAMES = frozenset({"我", "本人(MySelf)", "Myself", "Me", "self"})
 _PUNCT_STRIP_PATTERN = re.compile(r"[\s。，,！!？?~～.…]+")
 _TRANSFER_AMOUNT_PATTERN = re.compile(r"(?:转我|借我|打给我|转给|借点)\s*\d*")
+_PURE_VOICE_RE = re.compile(r'^\[语音\](?:\s*\d+\s*["”秒s]*)?$')
+_SPECIAL_HANDOFF_PHRASES = (
+    "未接语音通话",
+    "语音通话已取消",
+    "未接视频通话",
+    "视频通话已取消",
+    "语音通话",
+    "视频通话",
+    "[文件]",
+    "[位置]",
+    "[视频号]",
+)
 
 
 @dataclass(frozen=True)
@@ -20,6 +32,14 @@ class L1CheckResult:
     blocked: bool
     reason: str = ""
     matched_rule: str = ""
+
+
+@dataclass(frozen=True)
+class SpecialRouteResult:
+    matched: bool
+    action: str = ""
+    reason: str = ""
+    rule: str = ""
 
 
 @dataclass(frozen=True)
@@ -75,6 +95,67 @@ def check_l1(text: str, msg_type: str, cfg: GuardrailConfig) -> L1CheckResult:
         )
 
     return L1CheckResult(blocked=False)
+
+
+def check_special_message(
+    text: str,
+    msg_type: str,
+    cfg: GuardrailConfig,
+    contact_voice_policy: str = "",
+) -> SpecialRouteResult:
+    """Route special non-plain-text messages (calls, files, location, channels, pure voice)."""
+    cleaned_type = (msg_type or "").strip()
+    raw_text = (text or "").strip()
+
+    if cleaned_type and cleaned_type in cfg.special_handoff_types:
+        return SpecialRouteResult(
+            matched=True,
+            action="handoff",
+            reason=f"收到特殊消息类型({cleaned_type})，默认转人工处理",
+            rule=f"special_type:{cleaned_type}",
+        )
+
+    for tag in cfg.special_handoff_tags:
+        if tag and tag in raw_text:
+            return SpecialRouteResult(
+                matched=True,
+                action="handoff",
+                reason=f"收到特殊消息标识({tag})，默认转人工处理",
+                rule=f"special_tag:{tag}",
+            )
+
+    for phrase in _SPECIAL_HANDOFF_PHRASES:
+        if phrase in raw_text:
+            return SpecialRouteResult(
+                matched=True,
+                action="handoff",
+                reason=f"收到特殊消息({phrase})，默认转人工处理",
+                rule=f"special_phrase:{phrase}",
+            )
+
+    lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
+    is_pure_voice = cleaned_type == "语音" or (
+        bool(lines) and all(_PURE_VOICE_RE.match(line) for line in lines)
+    )
+    if is_pure_voice:
+        effective_policy = (
+            contact_voice_policy or cfg.voice_policy or "ask_followup"
+        ).strip().lower()
+        if effective_policy == "handoff":
+            return SpecialRouteResult(
+                matched=True,
+                action="handoff",
+                reason="收到纯语音消息，按联系人策略转人工",
+                rule="voice:handoff",
+            )
+        return SpecialRouteResult(
+            matched=True,
+            action="ask_followup",
+            reason="收到纯语音消息且无法转文字，不脑补并极简追问",
+            rule="voice:ask_followup",
+        )
+
+    return SpecialRouteResult(matched=False)
 
 
 def is_natural_end_phrase(text: str, cfg: GuardrailConfig) -> bool:

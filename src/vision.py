@@ -106,7 +106,10 @@ class VisionService:
 
             b64 = base64.b64encode(image_bytes).decode("ascii")
             suffix = mime_suffix.lstrip(".").lower() or "png"
-            client_kwargs = {"api_key": self.llm_cfg.api_key}
+            client_kwargs: dict[str, object] = {
+                "api_key": self.llm_cfg.api_key,
+                "timeout": 20.0,
+            }
             if self.llm_cfg.base_url:
                 client_kwargs["base_url"] = self.llm_cfg.base_url
             client = OpenAI(**client_kwargs)
@@ -127,7 +130,7 @@ class VisionService:
                         ],
                     }
                 ],
-                max_tokens=40,
+                max_tokens=128,
             )
             desc = (resp.choices[0].message.content or "").strip().strip("[]。")
             if desc:

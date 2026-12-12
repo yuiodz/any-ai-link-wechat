@@ -2,33 +2,33 @@
 # 可先运行 python -m src.tools.check_env --dump-regions 生成 logs/debug_regions.png 肉眼核对并微调
 
 regions:
-  # 左侧会话列表区域（避开最左侧导航图标栏与顶部搜索框，对齐真实4.2竖向分隔线）
+  # 左侧会话列表区域（对齐左侧导航栏分隔线 x=0.078 与会话区右侧竖向分隔线 x=0.340，首行从 y=0.134 起）
   session_list:
-    x1: 0.068
-    y1: 0.115
-    x2: 0.335
+    x1: 0.078
+    y1: 0.134
+    x2: 0.340
     y2: 0.945
 
-  # 右侧顶部当前联系人标题栏（避开右上角最小化/最大化/关闭按钮）
+  # 右侧顶部当前联系人标题栏（避开右上角最小化/最大化/关闭按钮及下分隔线）
   chat_title:
-    x1: 0.335
+    x1: 0.341
     y1: 0.056
     x2: 0.840
-    y2: 0.115
+    y2: 0.110
 
-  # 右侧聊天消息历史区（紧贴输入框上分隔线 0.765 上方，防止底部新消息被裁切）
+  # 右侧聊天消息历史区（紧贴上下分隔线，完整包含右侧己方头像）
   chat_history:
-    x1: 0.335
-    y1: 0.120
-    x2: 0.988
-    y2: 0.758
+    x1: 0.341
+    y1: 0.123
+    x2: 0.992
+    y2: 0.755
 
-  # 底部输入区及工具栏（完整覆盖输入框与底部按钮/多选转发工具栏）
+  # 底部输入区及工具栏（完整覆盖输入框与底部发送/多选转发工具栏）
   input_area:
-    x1: 0.335
-    y1: 0.762
-    x2: 0.988
-    y2: 0.955
+    x1: 0.341
+    y1: 0.764
+    x2: 0.992
+    y2: 0.960
 
   # 输入框安全点击点（相对窗口比例，位于输入框中上部）
   input_click:
@@ -36,9 +36,9 @@ regions:
     y: 0.845
 
 detection:
-  # 仅扫描左侧会话栏顶部 N 个置顶槽位（零滚动；647px窗口实测单行约65px=0.100）
+  # 仅扫描左侧会话栏顶部 N 个置顶槽位（零滚动；865x598窗口实测单行65px=0.109）
   pinned_slots: 5
-  slot_height_ratio: 0.100
+  slot_height_ratio: 0.109
   min_red_pixels: 12
   chat_diff_threshold: 4.0
 
@@ -60,3 +60,16 @@ detection:
   multiselect_keywords:
     - "逐条转发"
     - "合并转发"
+
+  # 我方右侧头像带锚点检测参数（用于无绿气泡的纯图/表情包截断）
+  right_avatar_x1_ratio: 0.88
+  right_avatar_x2_ratio: 0.99
+  right_avatar_min_size: 24
+  right_avatar_min_width: 16
+
+  # 居中时间戳与系统灰条过滤 X 轴居中范围
+  system_bar_x_center_min_ratio: 0.25
+  system_bar_x_center_max_ratio: 0.75
+
+  # 分段发送中途检测新消息的底部裁剪比例
+  segment_interrupt_bottom_ratio: 0.35

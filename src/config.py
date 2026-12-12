@@ -16,10 +16,29 @@ logger = logging.getLogger(__name__)
 
 LOCKED_MODE = "copilot"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 
 
 class SafetyLockError(RuntimeError):
     """Raised when an operation attempts to bypass the global copilot safety lock."""
+
+
+@dataclass(frozen=True)
+class WebPanelConfig:
+    enabled: bool = True
+    host: str = "127.0.0.1"
+    port: int = 8765
+
+    def __post_init__(self) -> None:
+        normalized_host = str(self.host or "").strip()
+        if normalized_host not in LOOPBACK_HOSTS:
+            logger.warning(
+                "Non-loopback web_panel.host %r blocked; forcing '127.0.0.1'.",
+                self.host,
+            )
+            object.__setattr__(self, "host", "127.0.0.1")
+        elif normalized_host != self.host:
+            object.__setattr__(self, "host", normalized_host)
 
 
 @dataclass(frozen=True)
@@ -57,6 +76,10 @@ class WeChatConfig:
         "服务号",
         "文件传输助手",
     )
+    idle_guard_seconds: float = 8.0
+    park_session: str = "文件传输助手"
+    clipboard_restore_delay_seconds: float = 0.3
+    self_names: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -90,6 +113,13 @@ class VisualLayoutConfig:
     image_scan_x2_ratio: float = 0.74
     bg_color_tolerance: int = 24
     multiselect_keywords: tuple[str, ...] = ("逐条转发", "合并转发")
+    right_avatar_x1_ratio: float = 0.88
+    right_avatar_x2_ratio: float = 0.99
+    right_avatar_min_size: int = 24
+    right_avatar_min_width: int = 16
+    system_bar_x_center_min_ratio: float = 0.25
+    system_bar_x_center_max_ratio: float = 0.75
+    segment_interrupt_bottom_ratio: float = 0.35
 
 
 @dataclass(frozen=True)
@@ -130,6 +160,10 @@ class GuardrailConfig:
     l1_sensitive_tags: tuple[str, ...] = ()
     l1_sensitive_types: tuple[str, ...] = ()
     end_phrases: tuple[str, ...] = ()
+    special_handoff_types: tuple[str, ...] = ("语音通话", "视频通话", "文件", "位置", "视频号")
+    special_handoff_tags: tuple[str, ...] = ("语音通话", "[文件]", "[位置]", "[视频号]")
+    voice_policy: str = "ask_followup"
+    voice_followup_replies: tuple[str, ...] = ("刚没方便听 打字说",)
 
 
 @dataclass(frozen=True)
@@ -137,6 +171,9 @@ class MemoryConfig:
     short_term_turns: int = 15
     summary_trigger_turns: int = 6
     fact_top_k: int = 5
+    async_fact_extraction: bool = True
+    fact_extract_trigger_turns: int = 6
+    style_feedback_limit: int = 5
 
 
 @dataclass(frozen=True)
@@ -165,6 +202,8 @@ class ContactConfig:
     debounce_seconds: float = 10.0
     allow_meme: bool = True
     notes: str = ""
+    auto_send: bool = False
+    voice_policy: str = ""
 
 
 @dataclass
@@ -182,6 +221,9 @@ class AppConfig:
     paths: PathsConfig = field(default_factory=PathsConfig)
     visual_layout: VisualLayoutConfig = field(default_factory=VisualLayoutConfig)
     contacts: dict[str, ContactConfig] = field(default_factory=dict)
+    web_panel: WebPanelConfig = field(default_factory=WebPanelConfig)
+    allow_auto_send: bool = False
+    emergency_stop: bool = False
 
     def get_enabled_contacts(self) -> dict[str, ContactConfig]:
         """Return only explicitly whitelisted and enabled contacts."""
@@ -193,6 +235,15 @@ class AppConfig:
             return False
         cfg = self.contacts.get(contact)
         return bool(cfg and cfg.enabled)
+
+    def can_auto_send(self, contact: str) -> bool:
+        """Return True iff dual-lock (env + per-contact), whitelist, and non-emergency-stop hold."""
+        if not self.allow_auto_send or self.emergency_stop:
+            return False
+        if not self.is_contact_allowed(contact):
+            return False
+        cfg = self.contacts.get(contact)
+        return bool(cfg and cfg.auto_send)
 
 
 def _resolve_path(root: Path, raw: str | Path) -> Path:
@@ -227,20 +278,41 @@ def _load_yaml(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def _deep_merge_dicts(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Recursively merge override dictionary onto base without mutating inputs."""
+    merged: dict[str, Any] = dict(base)
+    for key, val in override.items():
+        existing = merged.get(key)
+        if isinstance(existing, dict) and isinstance(val, dict):
+            merged[key] = _deep_merge_dicts(existing, val)
+        else:
+            merged[key] = val
+    return merged
+
+
 def load_config(
     project_root: Path | None = None,
     settings_path: Path | None = None,
     contacts_path: Path | None = None,
     env_path: Path | None = None,
 ) -> AppConfig:
-    """Load configuration from .env, settings.yaml, and contacts.yaml with copilot hard lock."""
+    """Load configuration from .env, settings(.local).yaml, and contacts(.local).yaml with copilot hard lock."""
     root = Path(project_root or PROJECT_ROOT).resolve()
     actual_env = env_path or (root / ".env")
     if actual_env.exists():
         load_dotenv(dotenv_path=actual_env, override=False)
 
     settings_raw = _load_yaml(settings_path or (root / "config" / "settings.yaml"))
+    if settings_path is None:
+        settings_local = _load_yaml(root / "config" / "settings.local.yaml")
+        if settings_local:
+            settings_raw = _deep_merge_dicts(settings_raw, settings_local)
+
     contacts_raw = _load_yaml(contacts_path or (root / "config" / "contacts.yaml"))
+    if contacts_path is None:
+        contacts_local = _load_yaml(root / "config" / "contacts.local.yaml")
+        if contacts_local:
+            contacts_raw = _deep_merge_dicts(contacts_raw, contacts_local)
 
     requested_mode = str(
         os.environ.get("TWIN_MODE") or settings_raw.get("mode") or LOCKED_MODE
@@ -260,6 +332,8 @@ def load_config(
     )
 
     wc = settings_raw.get("wechat", {})
+    if not isinstance(wc, dict):
+        wc = {}
     wechat_cfg = WeChatConfig(
         adapter=str(wc.get("adapter", "visual")).strip().lower() or "visual",
         search_pages=int(wc.get("search_pages", 0)),
@@ -268,7 +342,45 @@ def load_config(
         send_delay_seconds=float(wc.get("send_delay_seconds", 0.25)),
         window_verify_exact=bool(wc.get("window_verify_exact", True)),
         never_reply_names=tuple(wc.get("never_reply_names", WeChatConfig.never_reply_names)),
+        idle_guard_seconds=float(wc.get("idle_guard_seconds", 8.0)),
+        park_session=str(wc.get("park_session", "文件传输助手")).strip(),
+        clipboard_restore_delay_seconds=float(wc.get("clipboard_restore_delay_seconds", 0.3)),
+        self_names=tuple(str(x).strip() for x in (wc.get("self_names") or ()) if str(x).strip()),
     )
+
+    wp_raw = settings_raw.get("web_panel", {})
+    if not isinstance(wp_raw, dict):
+        wp_raw = {}
+    wp_host = str(wp_raw.get("host", "127.0.0.1")).strip() or "127.0.0.1"
+    if wp_host not in LOOPBACK_HOSTS:
+        logger.warning(
+            "Requested non-loopback web_panel.host %r blocked; forcing '127.0.0.1'.",
+            wp_host,
+        )
+        wp_host = "127.0.0.1"
+    try:
+        wp_port = int(wp_raw.get("port", 8765))
+    except (TypeError, ValueError):
+        wp_port = 8765
+    if not (1 <= wp_port <= 65535):
+        wp_port = 8765
+    env_port_raw = os.environ.get("WEB_PANEL_PORT", "").strip()
+    if env_port_raw:
+        try:
+            env_port = int(env_port_raw)
+            if 1 <= env_port <= 65535:
+                wp_port = env_port
+            else:
+                logger.warning("WEB_PANEL_PORT=%r out of 1..65535; ignoring.", env_port_raw)
+        except ValueError:
+            logger.warning("Invalid WEB_PANEL_PORT=%r; ignoring.", env_port_raw)
+    web_panel_cfg = WebPanelConfig(
+        enabled=bool(wp_raw.get("enabled", True)),
+        host=wp_host,
+        port=wp_port,
+    )
+
+    allow_auto_send = os.environ.get("ALLOW_AUTO_SEND", "").strip().lower() == "true"
 
     db_raw = settings_raw.get("debounce", {})
     debounce_cfg = DebounceConfig(
@@ -303,18 +415,39 @@ def load_config(
     )
 
     gr_raw = settings_raw.get("guardrail", {})
+    if not isinstance(gr_raw, dict):
+        gr_raw = {}
     guardrail_cfg = GuardrailConfig(
         l1_sensitive_keywords=tuple(gr_raw.get("l1_sensitive_keywords", ())),
         l1_sensitive_tags=tuple(gr_raw.get("l1_sensitive_tags", ())),
         l1_sensitive_types=tuple(gr_raw.get("l1_sensitive_types", ())),
         end_phrases=tuple(gr_raw.get("end_phrases", ())),
+        special_handoff_types=tuple(
+            gr_raw.get("special_handoff_types", GuardrailConfig.special_handoff_types)
+        ),
+        special_handoff_tags=tuple(
+            gr_raw.get("special_handoff_tags", GuardrailConfig.special_handoff_tags)
+        ),
+        voice_policy=str(gr_raw.get("voice_policy", "ask_followup")).strip() or "ask_followup",
+        voice_followup_replies=tuple(
+            gr_raw.get("voice_followup_replies", GuardrailConfig.voice_followup_replies)
+        ),
     )
 
     mem_raw = settings_raw.get("memory", {})
+    if not isinstance(mem_raw, dict):
+        mem_raw = {}
+    summary_trigger_turns = int(mem_raw.get("summary_trigger_turns", 6))
+    fact_extract_trigger_turns = int(
+        mem_raw.get("fact_extract_trigger_turns", summary_trigger_turns)
+    )
     memory_cfg = MemoryConfig(
         short_term_turns=int(mem_raw.get("short_term_turns", 15)),
-        summary_trigger_turns=int(mem_raw.get("summary_trigger_turns", 6)),
+        summary_trigger_turns=summary_trigger_turns,
         fact_top_k=int(mem_raw.get("fact_top_k", 5)),
+        async_fact_extraction=bool(mem_raw.get("async_fact_extraction", True)),
+        fact_extract_trigger_turns=fact_extract_trigger_turns,
+        style_feedback_limit=int(mem_raw.get("style_feedback_limit", 5)),
     )
 
     res_raw = settings_raw.get("resilience", {})
@@ -373,6 +506,13 @@ def load_config(
         multiselect_keywords=tuple(
             vl_det.get("multiselect_keywords", ("逐条转发", "合并转发"))
         ),
+        right_avatar_x1_ratio=float(vl_det.get("right_avatar_x1_ratio", 0.88)),
+        right_avatar_x2_ratio=float(vl_det.get("right_avatar_x2_ratio", 0.99)),
+        right_avatar_min_size=int(vl_det.get("right_avatar_min_size", 24)),
+        right_avatar_min_width=int(vl_det.get("right_avatar_min_width", 16)),
+        system_bar_x_center_min_ratio=float(vl_det.get("system_bar_x_center_min_ratio", 0.25)),
+        system_bar_x_center_max_ratio=float(vl_det.get("system_bar_x_center_max_ratio", 0.75)),
+        segment_interrupt_bottom_ratio=float(vl_det.get("segment_interrupt_bottom_ratio", 0.35)),
     )
 
     contacts_map: dict[str, ContactConfig] = {}
@@ -390,6 +530,8 @@ def load_config(
             debounce_seconds=clamped_deb,
             allow_meme=bool(cdata.get("allow_meme", True)),
             notes=str(cdata.get("notes", "")),
+            auto_send=bool(cdata.get("auto_send", False)),
+            voice_policy=str(cdata.get("voice_policy", "")).strip(),
         )
 
     return AppConfig(
@@ -406,4 +548,7 @@ def load_config(
         paths=paths_cfg,
         visual_layout=visual_layout,
         contacts=contacts_map,
+        web_panel=web_panel_cfg,
+        allow_auto_send=allow_auto_send,
+        emergency_stop=False,
     )

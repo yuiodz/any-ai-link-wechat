@@ -20,11 +20,13 @@ logs/
 *.sqlite
 *.sqlite3
 
-# Personal chat logs & distilled friend profiles (keep sample fixtures only)
+# Personal chat logs, distilled friend profiles & local overrides (keep sample fixtures only)
 data/raw/*
 !data/raw/sample_friend.txt
 data/profiles/*
 !data/profiles/阿哲.yaml
+config/*.local.yaml
+HANDOFF_CHECKPOINT.md
 
 # Cloned third-party fallback repo (has nested .git)
 vendor/

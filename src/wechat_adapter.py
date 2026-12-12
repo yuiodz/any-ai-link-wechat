@@ -35,6 +35,14 @@ class DuplicateOrSelfError(RuntimeError):
     """Raised when outgoing reply fails deduplication or self-reply check."""
 
 
+class UserBusyDeferredError(RuntimeError):
+    """Raised on send_text/send_image when user keyboard/mouse idle < idle_guard_seconds."""
+
+
+class WindowOccludedError(RuntimeError):
+    """Raised on send_text/send_image when WeChat window is minimized, invisible, cloaked, or substantially occluded."""
+
+
 @dataclass(frozen=True)
 class IncomingMessage:
     contact: str
@@ -66,10 +74,17 @@ class WeChatTransport(Protocol):
         text: str,
         *,
         is_self_test: bool = False,
+        copilot_approved: bool = False,
     ) -> bool:
         ...
 
-    def send_image(self, contact: str, image_path: Path) -> bool:
+    def send_image(
+        self,
+        contact: str,
+        image_path: Path,
+        *,
+        copilot_approved: bool = False,
+    ) -> bool:
         ...
 
 
@@ -317,7 +332,13 @@ class PyWeixinAdapter:
                 )
         return collected
 
-    def _assert_send_allowed(self, contact: str, text: str, is_self_test: bool) -> None:
+    def _assert_send_allowed(
+        self,
+        contact: str,
+        text: str,
+        is_self_test: bool,
+        copilot_approved: bool = False,
+    ) -> None:
         if is_self_test:
             if contact != SELF_TEST_TARGET:
                 raise SafetyLockError(f"自检仅允许发送到 {SELF_TEST_TARGET!r}，拒绝 {contact!r}")
@@ -327,12 +348,15 @@ class PyWeixinAdapter:
                 raise SafetyLockError("单次运行最多允许向文件传输助手发送 1 条自检消息")
             return
 
-        if self.cfg.mode == LOCKED_MODE:
+        if copilot_approved:
+            if not self.cfg.is_contact_allowed(contact):
+                raise SafetyLockError(f"联系人 {contact!r} 不在启用白名单中，拒绝发送")
+            return
+
+        if not self.cfg.can_auto_send(contact) or self.db.is_emergency_stopped():
             raise SafetyLockError(
                 f"当前处于安全锁定模式 mode={self.cfg.mode!r}，禁止向真实联系人 {contact!r} 发送消息"
             )
-        if not self.cfg.is_contact_allowed(contact):
-            raise SafetyLockError(f"联系人 {contact!r} 不在启用白名单中，拒绝发送")
 
     def send_text(
         self,
@@ -340,9 +364,10 @@ class PyWeixinAdapter:
         text: str,
         *,
         is_self_test: bool = False,
+        copilot_approved: bool = False,
     ) -> bool:
         """Send text after safety lock and Triple Hard Check (multiselect, exact title, dedup)."""
-        self._assert_send_allowed(contact, text, is_self_test)
+        self._assert_send_allowed(contact, text, is_self_test, copilot_approved=copilot_approved)
 
         wx = self._import_pyweixin()
         Navigator = wx["Navigator"]
@@ -381,14 +406,21 @@ class PyWeixinAdapter:
             self._self_test_sent_count += 1
         return True
 
-    def send_image(self, contact: str, image_path: Path) -> bool:
+    def send_image(
+        self,
+        contact: str,
+        image_path: Path,
+        *,
+        copilot_approved: bool = False,
+    ) -> bool:
         """Send meme image strictly respecting copilot safety lock and triple checks."""
-        if self.cfg.mode == LOCKED_MODE:
-            raise SafetyLockError(
-                f"当前处于安全锁定模式 mode={self.cfg.mode!r}，禁止向真实联系人 {contact!r} 发送图片"
-            )
-        if not self.cfg.is_contact_allowed(contact):
-            raise SafetyLockError(f"联系人 {contact!r} 不在启用白名单中，拒绝发送图片")
+        dedup_key = f"[meme:{image_path.name}]"
+        self._assert_send_allowed(
+            contact,
+            dedup_key,
+            is_self_test=False,
+            copilot_approved=copilot_approved,
+        )
 
         wx = self._import_pyweixin()
         Navigator = wx["Navigator"]
@@ -403,7 +435,7 @@ class PyWeixinAdapter:
             window=main_window,
             expected_contact=contact,
             db=self.db,
-            outgoing_text=f"[meme:{image_path.name}]",
+            outgoing_text=dedup_key,
             dedup_window_seconds=self.cfg.rate_limit.dedup_window_seconds,
         )
         if not check.ok:
@@ -419,7 +451,7 @@ class PyWeixinAdapter:
             is_maximize=False,
             close_weixin=False,
         )
-        self.db.record_dedup(contact, f"[meme:{image_path.name}]")
+        self.db.record_dedup(contact, dedup_key)
         return True
 
 
@@ -483,9 +515,39 @@ class SimulatedWeChatAdapter:
         self.inbox = remaining
         return items
 
-    def send_text(self, contact: str, text: str, *, is_self_test: bool = False) -> bool:
-        if self.cfg.mode == LOCKED_MODE and not is_self_test:
+    def _assert_send_allowed(
+        self,
+        contact: str,
+        text: str,
+        is_self_test: bool,
+        copilot_approved: bool = False,
+    ) -> None:
+        if is_self_test:
+            if contact != SELF_TEST_TARGET:
+                raise SafetyLockError(f"自检仅允许发送到 {SELF_TEST_TARGET!r}，拒绝 {contact!r}")
+            if not text.startswith(SELF_TEST_PREFIX):
+                raise SafetyLockError(f"自检消息必须以 {SELF_TEST_PREFIX!r} 开头")
+            return
+
+        if copilot_approved:
+            if not self.cfg.is_contact_allowed(contact):
+                raise SafetyLockError(
+                    f"Simulated real send blocked: {contact!r} not in enabled whitelist"
+                )
+            return
+
+        if not self.cfg.can_auto_send(contact) or self.db.is_emergency_stopped():
             raise SafetyLockError("Simulated real send blocked under copilot mode")
+
+    def send_text(
+        self,
+        contact: str,
+        text: str,
+        *,
+        is_self_test: bool = False,
+        copilot_approved: bool = False,
+    ) -> bool:
+        self._assert_send_allowed(contact, text, is_self_test, copilot_approved=copilot_approved)
         if self.multi_select_active:
             raise MultiSelectBlockedError("模拟多选态遮挡")
         if self.active_window_title and self.active_window_title != contact:
@@ -497,9 +559,26 @@ class SimulatedWeChatAdapter:
         self.sent_records.append(SimulatedSentRecord(contact=contact, kind="text", payload=text))
         return True
 
-    def send_image(self, contact: str, image_path: Path) -> bool:
-        if self.cfg.mode == LOCKED_MODE:
-            raise SafetyLockError("Simulated real image send blocked under copilot mode")
+    def send_image(
+        self,
+        contact: str,
+        image_path: Path,
+        *,
+        copilot_approved: bool = False,
+    ) -> bool:
+        dedup_key = f"[meme:{image_path.name}]"
+        self._assert_send_allowed(
+            contact,
+            dedup_key,
+            is_self_test=False,
+            copilot_approved=copilot_approved,
+        )
+        if self.multi_select_active:
+            raise MultiSelectBlockedError("模拟多选态遮挡")
+        if self.active_window_title and self.active_window_title != contact:
+            raise WindowTitleMismatchError(
+                f"窗口标题不匹配: {self.active_window_title} != {contact}"
+            )
         self.sent_records.append(
             SimulatedSentRecord(contact=contact, kind="image", payload=str(image_path))
         )
