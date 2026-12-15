@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import io
 import logging
+import os
 import re
 import struct
 import threading
@@ -1005,6 +1006,111 @@ def write_clipboard_image(image_path: Path) -> None:
             time.sleep(0.05)
 
 
+def _send_return_key() -> None:
+    """Press Enter cleanly; uses Win32 SendInput hardware scancode when unmocked on Windows."""
+    import pyautogui  # type: ignore
+
+    press_mod = getattr(pyautogui.press, "__module__", "")
+    if os.name != "nt" or not press_mod.startswith("pyautogui"):
+        pyautogui.press("enter")
+        return
+
+    try:
+        vk_return = 0x0D
+        scan = ctypes.windll.user32.MapVirtualKeyW(vk_return, 0) or 0x1C
+
+        class _MOUSEINPUT(ctypes.Structure):
+            _fields_ = [
+                ("dx", ctypes.c_long),
+                ("dy", ctypes.c_long),
+                ("mouseData", ctypes.c_ulong),
+                ("dwFlags", ctypes.c_ulong),
+                ("time", ctypes.c_ulong),
+                ("dwExtraInfo", ctypes.c_size_t),
+            ]
+
+        class _KEYBDINPUT(ctypes.Structure):
+            _fields_ = [
+                ("wVk", ctypes.c_ushort),
+                ("wScan", ctypes.c_ushort),
+                ("dwFlags", ctypes.c_ulong),
+                ("time", ctypes.c_ulong),
+                ("dwExtraInfo", ctypes.c_size_t),
+            ]
+
+        class _HARDWAREINPUT(ctypes.Structure):
+            _fields_ = [
+                ("uMsg", ctypes.c_ulong),
+                ("wParamL", ctypes.c_ushort),
+                ("wParamH", ctypes.c_ushort),
+            ]
+
+        class _INPUT_UNION(ctypes.Union):
+            _fields_ = [
+                ("mi", _MOUSEINPUT),
+                ("ki", _KEYBDINPUT),
+                ("hi", _HARDWAREINPUT),
+            ]
+
+        class _INPUT(ctypes.Structure):
+            _fields_ = [("type", ctypes.c_ulong), ("union", _INPUT_UNION)]
+
+        inp_down = _INPUT(
+            type=1,
+            union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk_return, wScan=scan, dwFlags=0, time=0, dwExtraInfo=0)),
+        )
+        inp_up = _INPUT(
+            type=1,
+            union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk_return, wScan=scan, dwFlags=2, time=0, dwExtraInfo=0)),
+        )
+        arr = (_INPUT * 2)(inp_down, inp_up)
+        sent = ctypes.windll.user32.SendInput(2, arr, ctypes.sizeof(_INPUT))
+        if sent == 2:
+            return
+    except Exception:
+        pass
+    pyautogui.press("enter")
+
+
+def find_send_button_point(
+    win_img: Image.Image,
+    rect: WindowRect,
+    layout: VisualLayoutConfig,
+    ocr: LocalOCR,
+) -> tuple[int, int] | None:
+    """Locate WeChat '发送'/'Send' button center inside bottom-right of input_area."""
+    w, h = win_img.size
+    ix1, iy1, ix2, iy2 = rel_to_crop_box(w, h, layout.input_area)
+    bw = max(1, ix2 - ix1)
+    bh = max(1, iy2 - iy1)
+    sub_x1 = ix1 + int(bw * 0.65)
+    sub_y1 = iy1 + int(bh * 0.45)
+    if ix2 - sub_x1 < 20 or iy2 - sub_y1 < 14:
+        return None
+    sub = win_img.crop((sub_x1, sub_y1, ix2, iy2))
+    arr = np.array(sub.convert("L"))
+    if int(np.ptp(arr)) < 15:
+        return None
+
+    def _match(lines: list[OCRLine], scale: float = 1.0) -> tuple[int, int] | None:
+        for ln in lines:
+            cleaned = re.sub(r"\s+", "", ln.text).lower()
+            if "发送" in cleaned or cleaned == "send":
+                cx = sub_x1 + ((ln.bbox[0] + ln.bbox[2]) * 0.5) / scale
+                cy = sub_y1 + ((ln.bbox[1] + ln.bbox[3]) * 0.5) / scale
+                return rect.screen_point(cx / max(1, w), cy / max(1, h))
+        return None
+
+    hit = _match(ocr.recognize(sub), scale=1.0)
+    if hit is not None:
+        return hit
+
+    boosted = ImageOps.autocontrast(sub.convert("RGB")).resize(
+        (sub.width * 2, sub.height * 2), Image.Resampling.BICUBIC
+    )
+    return _match(ocr.recognize(boosted), scale=2.0)
+
+
 class VisualWeChatAdapter:
     """Pure visual + local OCR WeChat 4.2 adapter bypassing UIA restrictions."""
 
@@ -1203,6 +1309,11 @@ class VisualWeChatAdapter:
             )
             return ok
 
+    def _effective_idle_guard_seconds(self) -> float:
+        if not getattr(self.cfg.wechat, "idle_guard_enabled", True):
+            return 0.0
+        return max(0.0, float(self.cfg.wechat.idle_guard_seconds))
+
     def park_to_safe_session(
         self, hwnd: int, rect: WindowRect, *, bypass_idle_guard: bool = False
     ) -> bool:
@@ -1211,9 +1322,11 @@ class VisualWeChatAdapter:
             park_target = self.cfg.wechat.park_session.strip()
             if not park_target:
                 return False
+            idle_limit = self._effective_idle_guard_seconds()
             if (
                 not bypass_idle_guard
-                and self._get_idle_seconds() < self.cfg.wechat.idle_guard_seconds
+                and idle_limit > 0.0
+                and self._get_idle_seconds() < idle_limit
             ):
                 return False
 
@@ -1262,7 +1375,8 @@ class VisualWeChatAdapter:
                 return []
 
             idle_secs = self._get_idle_seconds()
-            user_active = idle_secs < self.cfg.wechat.idle_guard_seconds
+            idle_limit = self._effective_idle_guard_seconds()
+            user_active = idle_limit > 0.0 and idle_secs < idle_limit
 
             if chat_changed:
                 msg = self._read_verified_chat(
@@ -1299,7 +1413,7 @@ class VisualWeChatAdapter:
                 logger.info(
                     "User active (idle %.1fs < %.1fs); deferring red-dot click(s).",
                     idle_secs,
-                    self.cfg.wechat.idle_guard_seconds,
+                    idle_limit,
                 )
                 return collected
 
@@ -1355,7 +1469,7 @@ class VisualWeChatAdapter:
                 f"当前处于安全锁定模式 mode={self.cfg.mode!r}，禁止向真实联系人 {contact!r} 发送消息"
             )
 
-    def _pre_send_verify_visual(
+    def _pre_send_verify_with_image(
         self,
         expected_contact: str,
         dedup_key: str,
@@ -1363,7 +1477,7 @@ class VisualWeChatAdapter:
         is_self_test: bool = False,
         hwnd: int | None = None,
         rect: WindowRect | None = None,
-    ) -> tuple[int, WindowRect]:
+    ) -> tuple[int, WindowRect, Image.Image]:
         if hwnd is None or rect is None:
             located = self._find_window()
             if not located:
@@ -1401,7 +1515,81 @@ class VisualWeChatAdapter:
         ):
             raise DuplicateOrSelfError(f"命中发送去重窗口，阻止重复发送: {dedup_key!r}")
 
+        return hwnd, rect, win_img
+
+    def _pre_send_verify_visual(
+        self,
+        expected_contact: str,
+        dedup_key: str,
+        *,
+        is_self_test: bool = False,
+        hwnd: int | None = None,
+        rect: WindowRect | None = None,
+    ) -> tuple[int, WindowRect]:
+        hwnd, rect, _win_img = self._pre_send_verify_with_image(
+            expected_contact,
+            dedup_key,
+            is_self_test=is_self_test,
+            hwnd=hwnd,
+            rect=rect,
+        )
         return hwnd, rect
+
+    def _check_idle_before_auto_send(self, action_label: str) -> None:
+        idle_limit = self._effective_idle_guard_seconds()
+        if idle_limit <= 0.0:
+            self.last_defer_reason = ""
+            return
+        idle_secs = self._get_idle_seconds()
+        if idle_secs < idle_limit:
+            self.last_defer_reason = "user_active_idle_guard"
+            raise UserBusyDeferredError(
+                f"用户键鼠活跃 (idle={idle_secs:.1f}s < {idle_limit:.1f}s)，延后{action_label}"
+            )
+        self.last_defer_reason = ""
+
+    def _paste_and_submit(
+        self,
+        contact: str,
+        dedup_key: str,
+        write_clipboard_fn: Callable[[], None],
+        *,
+        is_self_test: bool = False,
+        copilot_approved: bool = False,
+        _skip_park: bool = False,
+    ) -> bool:
+        hwnd, rect, win_img = self._pre_send_verify_with_image(
+            contact, dedup_key, is_self_test=is_self_test
+        )
+
+        import pyautogui  # type: ignore
+
+        send_btn = find_send_button_point(win_img, rect, self.layout, self.ocr)
+        clipboard_backup = read_clipboard_text()
+        try:
+            sx, sy = rect.screen_point(self.layout.input_click_x, self.layout.input_click_y)
+            self._click_point(sx, sy)
+            time.sleep(0.08)
+            write_clipboard_fn()
+            time.sleep(0.05)
+            pyautogui.hotkey("ctrl", "v")
+            time.sleep(self.cfg.wechat.send_delay_seconds)
+            if send_btn is not None:
+                self._click_point(send_btn[0], send_btn[1])
+                time.sleep(0.15)
+            else:
+                _send_return_key()
+        finally:
+            if clipboard_backup is not None:
+                time.sleep(self.cfg.wechat.clipboard_restore_delay_seconds)
+                restore_clipboard_text(clipboard_backup)
+
+        self.db.record_dedup(contact, dedup_key)
+        if is_self_test:
+            self._self_test_sent_count += 1
+        elif not _skip_park and contact != self.cfg.wechat.park_session:
+            self.park_to_safe_session(hwnd, rect, bypass_idle_guard=copilot_approved)
+        return True
 
     def send_text(
         self,
@@ -1412,47 +1600,22 @@ class VisualWeChatAdapter:
         copilot_approved: bool = False,
         _skip_park: bool = False,
     ) -> bool:
-        """Send UTF-8 text via idle/occlusion guards + OCR verification + clipboard Ctrl+V + restore."""
+        """Send UTF-8 text via idle/occlusion guards + OCR verification + clipboard Ctrl+V + Send button/Enter + restore."""
         with self._ui_lock:
             self._assert_send_allowed(
                 contact, text, is_self_test, copilot_approved=copilot_approved
             )
             if not is_self_test and not copilot_approved:
-                idle_secs = self._get_idle_seconds()
-                if idle_secs < self.cfg.wechat.idle_guard_seconds:
-                    self.last_defer_reason = "user_active_idle_guard"
-                    raise UserBusyDeferredError(
-                        f"用户键鼠活跃 (idle={idle_secs:.1f}s < {self.cfg.wechat.idle_guard_seconds:.1f}s)，延后发送"
-                    )
-                self.last_defer_reason = ""
+                self._check_idle_before_auto_send("发送")
 
-            hwnd, rect = self._pre_send_verify_visual(
-                contact, text, is_self_test=is_self_test
+            return self._paste_and_submit(
+                contact,
+                text,
+                lambda: write_clipboard_text(text),
+                is_self_test=is_self_test,
+                copilot_approved=copilot_approved,
+                _skip_park=_skip_park,
             )
-
-            import pyautogui  # type: ignore
-
-            clipboard_backup = read_clipboard_text()
-            try:
-                sx, sy = rect.screen_point(self.layout.input_click_x, self.layout.input_click_y)
-                self._click_point(sx, sy)
-                time.sleep(0.08)
-                write_clipboard_text(text)
-                time.sleep(0.05)
-                pyautogui.hotkey("ctrl", "v")
-                time.sleep(self.cfg.wechat.send_delay_seconds)
-                pyautogui.press("enter")
-            finally:
-                if clipboard_backup is not None:
-                    time.sleep(self.cfg.wechat.clipboard_restore_delay_seconds)
-                    restore_clipboard_text(clipboard_backup)
-
-            self.db.record_dedup(contact, text)
-            if is_self_test:
-                self._self_test_sent_count += 1
-            elif not _skip_park and contact != self.cfg.wechat.park_session:
-                self.park_to_safe_session(hwnd, rect, bypass_idle_guard=copilot_approved)
-            return True
 
     def send_image(
         self,
@@ -1462,7 +1625,7 @@ class VisualWeChatAdapter:
         copilot_approved: bool = False,
         _skip_park: bool = False,
     ) -> bool:
-        """Send image via idle/occlusion guards + OCR verification + CF_DIB clipboard Ctrl+V + restore."""
+        """Send image via idle/occlusion guards + OCR verification + CF_DIB clipboard Ctrl+V + Send button/Enter + restore."""
         with self._ui_lock:
             dedup_key = f"[meme:{image_path.name}]"
             self._assert_send_allowed(
@@ -1472,39 +1635,16 @@ class VisualWeChatAdapter:
                 copilot_approved=copilot_approved,
             )
             if not copilot_approved:
-                idle_secs = self._get_idle_seconds()
-                if idle_secs < self.cfg.wechat.idle_guard_seconds:
-                    self.last_defer_reason = "user_active_idle_guard"
-                    raise UserBusyDeferredError(
-                        f"用户键鼠活跃 (idle={idle_secs:.1f}s < {self.cfg.wechat.idle_guard_seconds:.1f}s)，延后发送图片"
-                    )
-                self.last_defer_reason = ""
+                self._check_idle_before_auto_send("发送图片")
 
-            hwnd, rect = self._pre_send_verify_visual(
-                contact, dedup_key, is_self_test=False
+            return self._paste_and_submit(
+                contact,
+                dedup_key,
+                lambda: write_clipboard_image(image_path),
+                is_self_test=False,
+                copilot_approved=copilot_approved,
+                _skip_park=_skip_park,
             )
-
-            import pyautogui  # type: ignore
-
-            clipboard_backup = read_clipboard_text()
-            try:
-                sx, sy = rect.screen_point(self.layout.input_click_x, self.layout.input_click_y)
-                self._click_point(sx, sy)
-                time.sleep(0.08)
-                write_clipboard_image(image_path)
-                time.sleep(0.05)
-                pyautogui.hotkey("ctrl", "v")
-                time.sleep(self.cfg.wechat.send_delay_seconds)
-                pyautogui.press("enter")
-            finally:
-                if clipboard_backup is not None:
-                    time.sleep(self.cfg.wechat.clipboard_restore_delay_seconds)
-                    restore_clipboard_text(clipboard_backup)
-
-            self.db.record_dedup(contact, dedup_key)
-            if not _skip_park and contact != self.cfg.wechat.park_session:
-                self.park_to_safe_session(hwnd, rect, bypass_idle_guard=copilot_approved)
-            return True
 
     def _crop_chat_bottom(self, win_img: Image.Image) -> tuple[Image.Image, Image.Image]:
         w, h = win_img.size
@@ -1529,12 +1669,7 @@ class VisualWeChatAdapter:
         """Send multi-sentence reply segments, aborting immediately if friend sends a new message mid-send."""
         with self._ui_lock:
             if not is_self_test and not copilot_approved:
-                idle_secs = self._get_idle_seconds()
-                if idle_secs < self.cfg.wechat.idle_guard_seconds:
-                    self.last_defer_reason = "user_active_idle_guard"
-                    raise UserBusyDeferredError(
-                        f"用户键鼠活跃 (idle={idle_secs:.1f}s < {self.cfg.wechat.idle_guard_seconds:.1f}s)，延后分段发送"
-                    )
+                self._check_idle_before_auto_send("分段发送")
 
             located = self._find_window()
             if not located:

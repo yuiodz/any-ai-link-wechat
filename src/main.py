@@ -9,7 +9,7 @@ import math
 import sys
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -126,7 +126,27 @@ class TwinAgent:
             "last_scan_time": 0.0,
             "last_defer_reason": "",
         }
+        self._restore_runtime_switches()
         self._refresh_health_from_transport()
+
+    def _restore_runtime_switches(self) -> None:
+        """Restore persisted UI switch states (auto-reply, idle guard, emergency stop) from SQLite."""
+        saved_idle = self.db.get_bool_state("idle_guard_enabled")
+        if saved_idle is not None:
+            self.cfg.wechat = replace(self.cfg.wechat, idle_guard_enabled=saved_idle)
+
+        saved_auto = self.db.get_bool_state("auto_reply_enabled")
+        if saved_auto is not None:
+            self.cfg.allow_auto_send = saved_auto
+
+        if self.db.is_emergency_stopped():
+            self.cfg.emergency_stop = True
+
+        overrides = self.db.get_contact_auto_send_overrides()
+        for name, flag in overrides.items():
+            c_cfg = self.cfg.contacts.get(name)
+            if c_cfg is not None and name not in self.cfg.wechat.never_reply_names:
+                self.cfg.contacts[name] = replace(c_cfg, auto_send=bool(flag))
 
     def shutdown(self, wait: bool = True) -> None:
         """Stop debouncer timers and background async fact extraction cleanly."""
@@ -184,9 +204,15 @@ class TwinAgent:
             if snapshot["window_rect"] is not None:
                 snapshot["window_rect"] = dict(snapshot["window_rect"])
 
-        idle_guard = float(self.cfg.wechat.idle_guard_seconds)
+        idle_guard_enabled = bool(getattr(self.cfg.wechat, "idle_guard_enabled", True))
+        configured_idle_guard = float(self.cfg.wechat.idle_guard_seconds)
+        idle_guard = configured_idle_guard if idle_guard_enabled else 0.0
         idle_secs = snapshot["user_idle_seconds"]
-        user_is_idle = True if idle_secs is None else (idle_secs >= idle_guard)
+        user_is_idle = (
+            True
+            if (not idle_guard_enabled or idle_secs is None)
+            else (idle_secs >= idle_guard)
+        )
         emergency_stop = bool(self.cfg.emergency_stop or self.db.is_emergency_stopped())
 
         db_states = self.db.list_all_contact_states()
@@ -222,10 +248,13 @@ class TwinAgent:
 
         snapshot.update(
             {
+                "idle_guard_enabled": idle_guard_enabled,
                 "idle_guard_seconds": idle_guard,
+                "configured_idle_guard_seconds": configured_idle_guard,
                 "user_is_idle": user_is_idle,
                 "mode": self.cfg.mode,
                 "allow_auto_send_env": bool(self.cfg.allow_auto_send),
+                "auto_reply_enabled": bool(self.cfg.allow_auto_send and not emergency_stop),
                 "emergency_stop": emergency_stop,
                 "contacts": contacts_info,
             }
@@ -767,6 +796,79 @@ class TwinAgent:
         self.db.set_emergency_stop(flag)
         self.cfg.emergency_stop = flag
         return flag
+
+    def set_idle_guard(self, enabled: bool) -> dict[str, Any]:
+        """Toggle 8s keyboard/mouse idle guard at runtime and persist across restarts."""
+        flag = bool(enabled)
+        self.db.set_bool_state("idle_guard_enabled", flag)
+        self.cfg.wechat = replace(self.cfg.wechat, idle_guard_enabled=flag)
+        self._refresh_health_from_transport()
+        return {
+            "ok": True,
+            "idle_guard_enabled": flag,
+            "idle_guard_seconds": float(self.cfg.wechat.idle_guard_seconds) if flag else 0.0,
+        }
+
+    def set_auto_reply(
+        self,
+        enabled: bool,
+        *,
+        enable_contacts: bool | None = None,
+    ) -> dict[str, Any]:
+        """Toggle hands-free auto-reply mode (bypassing per-draft approval) and persist."""
+        flag = bool(enabled)
+        self.db.set_bool_state("auto_reply_enabled", flag)
+        self.cfg.allow_auto_send = flag
+        if flag:
+            self.set_emergency_stop(False)
+            has_any_auto_contact = any(
+                c.enabled and c.auto_send and k not in self.cfg.wechat.never_reply_names
+                for k, c in self.cfg.contacts.items()
+            )
+            should_enable_contacts = (
+                (not has_any_auto_contact)
+                if enable_contacts is None
+                else bool(enable_contacts)
+            )
+            if should_enable_contacts:
+                updates: dict[str, bool] = {}
+                for k, c_cfg in list(self.cfg.contacts.items()):
+                    if c_cfg.enabled and k not in self.cfg.wechat.never_reply_names:
+                        self.cfg.contacts[k] = replace(c_cfg, auto_send=True)
+                        updates[k] = True
+                if updates:
+                    self.db.set_contact_auto_send_overrides(updates)
+
+        health = self.get_health_snapshot()
+        return {
+            "ok": True,
+            "auto_reply_enabled": bool(health["auto_reply_enabled"]),
+            "allow_auto_send_env": bool(health["allow_auto_send_env"]),
+            "emergency_stop": bool(health["emergency_stop"]),
+            "contacts": health["contacts"],
+        }
+
+    def set_contact_auto_send(self, contact: str, auto_send: bool) -> dict[str, Any]:
+        """Toggle per-contact auto_send override and persist to SQLite."""
+        name = str(contact or "").strip()
+        if (
+            not name
+            or name in self.cfg.wechat.never_reply_names
+            or name not in self.cfg.contacts
+        ):
+            raise DraftValidationError("contact_not_allowed")
+        c_cfg = self.cfg.contacts[name]
+        if not c_cfg.enabled:
+            raise DraftValidationError("contact_not_enabled")
+        flag = bool(auto_send)
+        self.cfg.contacts[name] = replace(c_cfg, auto_send=flag)
+        self.db.set_contact_auto_send_overrides({name: flag})
+        return {
+            "ok": True,
+            "contact": name,
+            "auto_send": flag,
+            "can_auto_send": bool(self.cfg.can_auto_send(name) and not self.db.is_emergency_stopped()),
+        }
 
     def poll_once(self, now: float | None = None) -> list[ProcessOutcome]:
         """Execute one non-blocking poll cycle: poll whitelist -> debounce -> process due batches."""

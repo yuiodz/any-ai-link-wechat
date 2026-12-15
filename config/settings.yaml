@@ -16,7 +16,8 @@ wechat:
   poll_interval_seconds: 2.0
   send_delay_seconds: 0.25
   window_verify_exact: true
-  # 用户键鼠空闲保护（秒）：空闲时间低于此值时绝不抢焦点或写入剪贴板
+  # 用户键鼠空闲保护（可通过 Web 控制台实时开关；开启后空闲低于此秒数时不抢焦点）
+  idle_guard_enabled: true
   idle_guard_seconds: 8.0
   # 安全停泊会话：读写白名单好友后自动切回停泊会话，保证新消息红点触发
   park_session: "文件传输助手"

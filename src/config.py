@@ -76,6 +76,7 @@ class WeChatConfig:
         "服务号",
         "文件传输助手",
     )
+    idle_guard_enabled: bool = True
     idle_guard_seconds: float = 8.0
     park_session: str = "文件传输助手"
     clipboard_restore_delay_seconds: float = 0.3
@@ -302,14 +303,18 @@ def load_config(
     if actual_env.exists():
         load_dotenv(dotenv_path=actual_env, override=False)
 
+    ignore_local = (
+        project_root is None
+        and os.environ.get("WECHAT_TWIN_IGNORE_LOCAL_CONFIG", "").strip() == "1"
+    )
     settings_raw = _load_yaml(settings_path or (root / "config" / "settings.yaml"))
-    if settings_path is None:
+    if settings_path is None and not ignore_local:
         settings_local = _load_yaml(root / "config" / "settings.local.yaml")
         if settings_local:
             settings_raw = _deep_merge_dicts(settings_raw, settings_local)
 
     contacts_raw = _load_yaml(contacts_path or (root / "config" / "contacts.yaml"))
-    if contacts_path is None:
+    if contacts_path is None and not ignore_local:
         contacts_local = _load_yaml(root / "config" / "contacts.local.yaml")
         if contacts_local:
             contacts_raw = _deep_merge_dicts(contacts_raw, contacts_local)
@@ -342,6 +347,7 @@ def load_config(
         send_delay_seconds=float(wc.get("send_delay_seconds", 0.25)),
         window_verify_exact=bool(wc.get("window_verify_exact", True)),
         never_reply_names=tuple(wc.get("never_reply_names", WeChatConfig.never_reply_names)),
+        idle_guard_enabled=bool(wc.get("idle_guard_enabled", True)),
         idle_guard_seconds=float(wc.get("idle_guard_seconds", 8.0)),
         park_session=str(wc.get("park_session", "文件传输助手")).strip(),
         clipboard_restore_delay_seconds=float(wc.get("clipboard_restore_delay_seconds", 0.3)),

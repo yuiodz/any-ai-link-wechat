@@ -33,6 +33,7 @@ _MIME_OVERRIDES = {
 _DRAFT_ACTION_RE = re.compile(r"^/api/drafts/(\d+)/(approve|regenerate|discard)$")
 _HANDOFF_RESOLVE_RE = re.compile(r"^/api/handoffs/(\d+)/resolve$")
 _CONTACT_UNPAUSE_RE = re.compile(r"^/api/contacts/([^/]+)/unpause$")
+_CONTACT_AUTOSEND_RE = re.compile(r"^/api/contacts/([^/]+)/auto-send$")
 
 
 def _enrich_draft(row: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -274,6 +275,37 @@ class _CopilotRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(400, {"ok": False, "error": "empty_contact"})
                 return
             result = self.agent.unpause_contact(contact)
+            self._send_json(200, result)
+            return
+
+        m_autosend = _CONTACT_AUTOSEND_RE.match(path)
+        if m_autosend:
+            contact = urllib.parse.unquote(m_autosend.group(1)).strip()
+            if not contact:
+                self._send_json(400, {"ok": False, "error": "empty_contact"})
+                return
+            try:
+                result = self.agent.set_contact_auto_send(
+                    contact, bool(body.get("auto_send", True))
+                )
+                self._send_json(200, result)
+            except DraftValidationError as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+
+        if path == "/api/auto-reply":
+            enabled = bool(body.get("enabled", True))
+            enable_contacts = body.get("enable_contacts")
+            result = self.agent.set_auto_reply(
+                enabled,
+                enable_contacts=None if enable_contacts is None else bool(enable_contacts),
+            )
+            self._send_json(200, result)
+            return
+
+        if path == "/api/idle-guard":
+            enabled = bool(body.get("enabled", True))
+            result = self.agent.set_idle_guard(enabled)
             self._send_json(200, result)
             return
 
@@ -554,10 +586,12 @@ _DASHBOARD_HTML = r"""<!DOCTYPE html>
   <div class="brand">
     <h1>WeChat Twin Copilot 控制台</h1>
     <span id="mode-pill" class="pill info">mode=copilot</span>
-    <span id="lock-pill" class="pill">ENV自动发=false</span>
+    <span id="lock-pill" class="pill">草稿审核模式</span>
   </div>
   <div class="controls">
     <span id="sync-note" class="meta">仅本地回环 127.0.0.1</span>
+    <button id="autoreply-btn" type="button">自动回话: 已关闭</button>
+    <button id="idleguard-btn" type="button">键鼠8s保护: 开启</button>
     <button id="refresh-btn" type="button">立即刷新</button>
     <button id="estop-btn" type="button" class="danger">全局急停: 关闭</button>
   </div>
@@ -650,12 +684,27 @@ function renderHealth(health) {
   modePill.textContent = "mode=" + (health.mode || "copilot");
 
   const lockPill = document.getElementById("lock-pill");
-  if (health.allow_auto_send_env) {
-    lockPill.textContent = "ENV自动发=开启(需联系人双锁)";
+  const autoBtn = document.getElementById("autoreply-btn");
+  if (health.auto_reply_enabled) {
+    lockPill.textContent = "自动回话=已开启(免审批)";
     lockPill.className = "pill warn";
+    autoBtn.textContent = "自动回话(免审批): 已开启";
+    autoBtn.className = "primary";
   } else {
-    lockPill.textContent = "ENV自动发=锁定草稿";
+    lockPill.textContent = health.emergency_stop ? "全局急停=仅草稿" : "模式=草稿人工审核";
     lockPill.className = "pill ok";
+    autoBtn.textContent = "自动回话(免审批): 已关闭";
+    autoBtn.className = "";
+  }
+
+  const idleBtn = document.getElementById("idleguard-btn");
+  const idleEnabled = health.idle_guard_enabled !== false;
+  if (idleEnabled) {
+    idleBtn.textContent = `键鼠${health.configured_idle_guard_seconds || health.idle_guard_seconds || 8}s保护: 开启`;
+    idleBtn.className = "warn";
+  } else {
+    idleBtn.textContent = "键鼠8s保护: 已关闭(实时响应)";
+    idleBtn.className = "";
   }
 
   const estopBtn = document.getElementById("estop-btn");
@@ -673,9 +722,11 @@ function renderHealth(health) {
   const winBadge = health.window_ok
     ? `<span class="pill ok">可用</span>`
     : `<span class="pill danger">${esc(health.window_status_reason || "异常")}</span>`;
-  const idleText = health.user_idle_seconds === null || health.user_idle_seconds === undefined
-    ? "空闲 (未知/非桌面)"
-    : `${health.user_idle_seconds}s / ${health.idle_guard_seconds}s ${health.user_is_idle ? "(空闲)" : "(键鼠活跃)"}`;
+  const idleText = !idleEnabled
+    ? `<span class="pill ok">已关闭 (实时无等待)</span>`
+    : (health.user_idle_seconds === null || health.user_idle_seconds === undefined
+      ? "空闲 (未知/非桌面)"
+      : `${health.user_idle_seconds}s / ${health.idle_guard_seconds}s ${health.user_is_idle ? "(空闲)" : "(键鼠活跃)"}`);
 
   document.getElementById("health-strip").innerHTML = `
     <div class="stat-card">
@@ -688,7 +739,7 @@ function renderHealth(health) {
     </div>
     <div class="stat-card">
       <div class="stat-label">用户键鼠空闲保护</div>
-      <div class="stat-val">${esc(idleText)}</div>
+      <div class="stat-val">${idleEnabled ? esc(idleText) : idleText}</div>
     </div>
     <div class="stat-card">
       <div class="stat-label">最近扫描时间</div>
@@ -812,15 +863,23 @@ function renderContacts(contacts) {
         </div>
         <div class="meta">启用=${c.enabled} · contact.auto_send=${c.auto_send} · 本小时=${c.replies_last_hour}/${c.max_replies_per_hour}</div>
         ${c.reason ? `<div class="reason-line">原因: ${esc(c.reason)}</div>` : ""}
-        ${c.status === "paused" ? `
-          <div class="action-row">
+        <div class="action-row">
+          ${c.enabled ? `
+            <button type="button" class="toggle-autosend-btn ${c.auto_send ? "warn" : "primary"}" data-contact="${esc(c.name)}" data-next="${!c.auto_send}">${c.auto_send ? "关闭免审批(改草稿)" : "开启免审批自动回"}</button>
+          ` : ""}
+          ${c.status === "paused" ? `
             <button type="button" class="unpause-btn" data-contact="${esc(c.name)}">解除暂停</button>
-          </div>
-        ` : ""}
+          ` : ""}
+        </div>
       </div>
     `;
   }).join("");
 
+  container.querySelectorAll("button.toggle-autosend-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      toggleContactAutoSend(btn.dataset.contact || "", btn.dataset.next === "true");
+    });
+  });
   container.querySelectorAll("button.unpause-btn").forEach(btn => {
     btn.addEventListener("click", () => {
       unpauseContact(btn.dataset.contact || "");
@@ -905,6 +964,36 @@ async function unpauseContact(contactName) {
   }
 }
 
+async function toggleContactAutoSend(contactName, nextVal) {
+  try {
+    const res = await api(`/api/contacts/${encodeURIComponent(contactName)}/auto-send`, "POST", { auto_send: nextVal });
+    showToast(`${contactName}: ${res.auto_send ? "已开启免审批自动回" : "已切回草稿审核"}`);
+    await loadState(true);
+  } catch (err) {
+    showToast("切换失败: " + err.message, true);
+  }
+}
+
+document.getElementById("autoreply-btn").addEventListener("click", async () => {
+  const currentlyOn = Boolean(state.data?.health?.auto_reply_enabled);
+  try {
+    const res = await api("/api/auto-reply", "POST", { enabled: !currentlyOn });
+    showToast(res.auto_reply_enabled ? "已开启自动回话模式：白名单好友将免审批自动回复（仍保留敏感拦截）" : "已切回草稿人工审核模式");
+    await loadState(true);
+  } catch (err) {
+    showToast("自动回话切换失败: " + err.message, true);
+  }
+});
+document.getElementById("idleguard-btn").addEventListener("click", async () => {
+  const currentlyEnabled = state.data?.health?.idle_guard_enabled !== false;
+  try {
+    const res = await api("/api/idle-guard", "POST", { enabled: !currentlyEnabled });
+    showToast(res.idle_guard_enabled ? `已开启键鼠 ${res.idle_guard_seconds}s 空闲保护` : "已关闭键鼠 8s 空闲保护：操作期间也会实时回复");
+    await loadState(true);
+  } catch (err) {
+    showToast("空闲保护切换失败: " + err.message, true);
+  }
+});
 document.getElementById("refresh-btn").addEventListener("click", () => loadState(true));
 document.getElementById("draft-filter").addEventListener("change", () => {
   if (state.data) renderDrafts(state.data.drafts || []);

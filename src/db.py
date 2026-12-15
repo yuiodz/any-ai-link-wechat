@@ -789,28 +789,80 @@ class Database:
             return cur.rowcount > 0
 
     # ------------------------------------------------------------------
-    # Persistent system flags (e.g. emergency stop)
+    # Persistent system flags (emergency stop & runtime UI switches)
     # ------------------------------------------------------------------
-    def is_emergency_stopped(self) -> bool:
+    def get_bool_state(self, key: str) -> bool | None:
         with self._connect(write=False) as conn:
             row = conn.execute(
-                "SELECT value FROM system_state WHERE key = 'emergency_stop'"
+                "SELECT value FROM system_state WHERE key = ?",
+                (str(key),),
             ).fetchone()
             if row is None:
-                return False
-            return str(row["value"]).strip().lower() in ("1", "true", "yes")
+                return None
+            return str(row["value"]).strip().lower() in ("1", "true", "yes", "on")
 
-    def set_emergency_stop(self, stopped: bool, now: float | None = None) -> None:
+    def set_bool_state(self, key: str, value: bool, now: float | None = None) -> None:
         ts = time.time() if now is None else now
-        val = "1" if stopped else "0"
+        val = "1" if value else "0"
         with self._connect(write=True) as conn:
             conn.execute(
                 """
                 INSERT INTO system_state (key, value, updated_at)
-                VALUES ('emergency_stop', ?, ?)
+                VALUES (?, ?, ?)
                 ON CONFLICT(key) DO UPDATE SET
                     value = excluded.value,
                     updated_at = excluded.updated_at
                 """,
-                (val, ts),
+                (str(key), val, ts),
             )
+
+    def get_contact_auto_send_overrides(self) -> dict[str, bool]:
+        with self._connect(write=False) as conn:
+            row = conn.execute(
+                "SELECT value FROM system_state WHERE key = 'contact_auto_send_overrides'"
+            ).fetchone()
+            if row is None:
+                return {}
+            try:
+                parsed = json.loads(str(row["value"] or "{}"))
+            except Exception:
+                return {}
+            if not isinstance(parsed, dict):
+                return {}
+            return {str(k): bool(v) for k, v in parsed.items()}
+
+    def set_contact_auto_send_overrides(
+        self, updates: dict[str, bool], now: float | None = None
+    ) -> dict[str, bool]:
+        ts = time.time() if now is None else now
+        with self._connect(write=True) as conn:
+            row = conn.execute(
+                "SELECT value FROM system_state WHERE key = 'contact_auto_send_overrides'"
+            ).fetchone()
+            current: dict[str, bool] = {}
+            if row is not None:
+                try:
+                    parsed = json.loads(str(row["value"] or "{}"))
+                    if isinstance(parsed, dict):
+                        current = {str(k): bool(v) for k, v in parsed.items()}
+                except Exception:
+                    current = {}
+            for k, v in updates.items():
+                current[str(k)] = bool(v)
+            conn.execute(
+                """
+                INSERT INTO system_state (key, value, updated_at)
+                VALUES ('contact_auto_send_overrides', ?, ?)
+                ON CONFLICT(key) DO UPDATE SET
+                    value = excluded.value,
+                    updated_at = excluded.updated_at
+                """,
+                (json.dumps(current, ensure_ascii=False), ts),
+            )
+            return dict(current)
+
+    def is_emergency_stopped(self) -> bool:
+        return bool(self.get_bool_state("emergency_stop"))
+
+    def set_emergency_stop(self, stopped: bool, now: float | None = None) -> None:
+        self.set_bool_state("emergency_stop", stopped, now=now)

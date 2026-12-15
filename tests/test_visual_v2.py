@@ -871,3 +871,54 @@ def test_session_reorder_below_pinned_slots_still_selected_and_parked(
     assert adapter.send_text("阿哲", "刚看到消息", copilot_approved=True) is True
     assert state["img"] is img_parked
     assert len(clicks) == 3  # select slot 5 -> input_click -> park slot 6
+
+
+def test_send_clicks_wechat_send_button_and_idle_guard_can_be_disabled(
+    tmp_path: Path, monkeypatch
+) -> None:
+    cfg = _make_auto_send_config(allow_auto_send=True, azhe_auto_send=True)
+    cfg = replace(cfg, wechat=replace(cfg.wechat, idle_guard_enabled=False))
+    db = Database(tmp_path / "app.db")
+    ocr = LocalOCR()
+
+    img = _make_window_with_slots(
+        title_text="阿哲",
+        slots={0: "文件传输助手", 1: "阿哲"},
+        chat_lines=[("other", "在吗")],
+        layout=cfg.visual_layout,
+    )
+    draw = ImageDraw.Draw(img)
+    w, h = img.size
+    ix1, iy1, ix2, iy2 = rel_to_crop_box(w, h, cfg.visual_layout.input_area)
+    # Draw realistic WeChat Send button in bottom-right corner of input_area
+    btn_box = (ix2 - 86, iy2 - 40, ix2 - 12, iy2 - 8)
+    draw.rounded_rectangle(btn_box, radius=6, fill=(225, 225, 225))
+    draw.text((btn_box[0] + 18, btn_box[1] + 7), "发送", fill=(110, 110, 110), font=_load_cn_font(16))
+
+    events: list[tuple[str, Any]] = []
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    monkeypatch.setattr("src.visual_adapter.read_clipboard_text", lambda: None)
+    monkeypatch.setattr("src.visual_adapter.write_clipboard_text", lambda t: events.append(("write", t)))
+    monkeypatch.setattr("pyautogui.hotkey", lambda *args: events.append(("hotkey", args)))
+    monkeypatch.setattr("pyautogui.press", lambda key: events.append(("press", key)))
+
+    adapter = VisualWeChatAdapter(
+        cfg=cfg,
+        db=db,
+        ocr=ocr,
+        window_finder=lambda: (1234, WindowRect(0, 0, w, h)),
+        window_capturer=lambda _r: img,
+        click_fn=lambda x, y: events.append(("click", (x, y))),
+        idle_seconds_fn=lambda: 0.1,  # User actively moving mouse, but idle_guard_enabled=False
+        window_occlusion_checker=lambda _h, _r: (True, ""),
+    )
+
+    # Should send directly without UserBusyDeferredError and click the green/gray 发送 button
+    assert adapter.send_text("阿哲", "在的", copilot_approved=False) is True
+    click_pts = [val for kind, val in events if kind == "click"]
+    assert len(click_pts) == 3  # input_click -> Send button -> park_to_safe_session
+    send_click = click_pts[1]
+    assert btn_box[0] - 8 <= send_click[0] <= btn_box[2] + 8
+    assert btn_box[1] - 8 <= send_click[1] <= btn_box[3] + 8
+    assert ("press", "enter") not in events  # Clicked 发送 button directly instead of fragile Enter key
+    assert events.index(("hotkey", ("ctrl", "v"))) < events.index(("click", send_click))

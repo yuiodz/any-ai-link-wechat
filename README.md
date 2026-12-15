@@ -12,12 +12,12 @@
 内置零外部依赖、纯 Python 标准库 `ThreadingHTTPServer` + 单文件原生 HTML5/CSS/Vanilla JS 控制台（[web_panel.py](src/web_panel.py)），严格强制绑定本地回环地址 `127.0.0.1`（拒绝/拦截 `0.0.0.0`）：
 - **待审核草稿流**：实时展示防抖合成后的好友来信、AI 决策理由与拟发梗图，支持**直接在线改稿**并点击「批准并发送」、带指引「重新生成」（如「语气更随意」「简短点」）或「丢弃」。
 - **人工接管队列**：集中展示触发 L1/L2 或特殊消息熔断的会话，支持一键「解除暂停并标记已处理」（含 UTF-8 中文联系人名 REST 路径安全解码）。
-- **双锁与全局急停开关**：直观查看各好友 `enabled` / `auto_send` 状态与小时限流进度；点击「全局急停」立即持久化写入 SQLite `system_state`，所有联系人瞬间降级回草稿审核模式。
+- **自动回话与键鼠空闲保护实时开关**：控制台顶部提供一键切换 **「自动回话(免审批)」** 与 **「键鼠8s保护」** 开关，并支持按联系人单独开启/关闭免审批自动回复（实时写入 SQLite `system_state`，重启继续生效），同时保留「全局急停」随时一键退回人工审核。
 - **运行时健康面板**：线程安全读取微信窗口 `HWND`、窗口尺寸、可见与遮挡状态、用户键鼠空闲秒数及最近扫描时间。
 
 ### 2. Win32 与纯视觉适配器 v2 稳定性升级（[visual_adapter.py](src/visual_adapter.py)）
 - **键鼠空闲保护（Idle Guard）**：通过 Win32 `GetLastInputInfo`（处理 32 位 `DWORD` 溢出回绕）判断用户键鼠空闲时长（默认 `idle_guard_seconds: 8.0`）。用户活跃时轮询绝不抢焦点或盲点会话，自动外发抛出 `UserBusyDeferredError` 延后转草稿；人工在 Web 控制台点击「批准并发送」（`copilot_approved=True`）则放行并执行完整三重核验。
-- **剪贴板备份与 0.3s 还原**：通过 `Ctrl+V` 写入文本（`CF_UNICODETEXT`）或图片（`CF_DIB`）发送前先读取并备份用户原有剪贴板文本，在 `try ... finally` 中等待 `clipboard_restore_delay_seconds`（默认 `0.3s`）后可靠还原（即使中途异常也不丢失）。
+- **剪贴板备份与 0.3s 还原 + 物理「发送」按钮识别**：通过 `Ctrl+V` 写入带 `CF_LOCALE(zh-CN)` 编码的文本或图片后，优先识别并点击输入区右下角「发送」按钮（兼容 `Enter` 与 `Ctrl+Enter` 快捷键设置，且使用 `SendInput` 硬件扫描码兜底），在 `try ... finally` 中等待 `0.3s` 后可靠还原剪贴板。
 - **右侧己方头像锚点 + 居中时间戳/系统条过滤**：新增 `find_last_my_right_avatar_bottom` 结合绿气泡底边，即使我方上一条发送的是无绿气泡的纯图片/表情包也能准确截断，杜绝重复读取；自动过滤 `HH:MM`、`昨天 HH:MM`、`星期三`、`11月20日`、`撤回了一条消息`、`拍了拍`、`以上是打招呼的内容` 等居中提示条。
 - **窗口可见性与遮挡校验（`DWMWA_CLOAKED` 过滤）**：通过 `DwmGetWindowAttribute(DWMWA_CLOAKED)` 过滤 Windows 11 隐藏 UWP 幽灵窗口，并忽略 `WS_EX_TRANSPARENT` 或低透明度 `WS_EX_LAYERED` 浮层，仅在真实实体窗口遮挡 `>= 70%` 或窗口尺寸异常时中止点击并抛出 `WindowOccludedError`。
 - **安全停泊会话（Park Session）与目标会话切回**：读写白名单会话后自动切回 `park_session`（默认 `文件传输助手`）并刷新历史基线，保证新消息红点触发；Web 批准/自动发送前若停留在停泊会话，先在可见置顶槽位切回目标好友再执行三重 OCR 核验。

@@ -619,3 +619,77 @@ def test_cli_copilot_starts_and_stops_web_panel_and_bat_hygiene(
     assert text.startswith("@echo off\r\n")
     assert "chcp 65001 >nul" in text
     assert '".venv\\Scripts\\python.exe" -m src.main --copilot' in text
+
+
+def test_web_panel_runtime_auto_reply_and_idle_guard_switches_persist(tmp_path: Path) -> None:
+    cfg = _make_m4_config(tmp_path, allow_auto_send=False, azhe_auto_send=False)
+    db = Database(cfg.paths.db_path)
+    transport = SimulatedWeChatAdapter(cfg, db)
+    agent = TwinAgent(
+        cfg,
+        db,
+        transport,
+        notifier=Notifier(enable_toast=False),
+        now_dt_fn=lambda: datetime(2026, 12, 12, 15, 0, 0),
+    )
+    server = WebPanelServer(agent, host="127.0.0.1", port=0)
+    server.start()
+    try:
+        # Initially auto_reply is OFF and idle_guard is ON
+        status, _, body = _http_request(f"{server.base_url}/api/health")
+        assert status == 200
+        h0 = json.loads(body.decode("utf-8"))
+        assert h0["auto_reply_enabled"] is False
+        assert h0["idle_guard_enabled"] is True
+
+        # Turn OFF 8s idle guard via Web Console switch
+        st_idle, _, raw_idle = _http_request(
+            f"{server.base_url}/api/idle-guard", method="POST", payload={"enabled": False}
+        )
+        assert st_idle == 200
+        assert json.loads(raw_idle.decode("utf-8"))["idle_guard_enabled"] is False
+        assert agent.cfg.wechat.idle_guard_enabled is False
+
+        # Turn ON hands-free auto-reply switch -> enables global + active contacts and bypasses approval
+        st_auto, _, raw_auto = _http_request(
+            f"{server.base_url}/api/auto-reply", method="POST", payload={"enabled": True}
+        )
+        assert st_auto == 200
+        auto_data = json.loads(raw_auto.decode("utf-8"))
+        assert auto_data["auto_reply_enabled"] is True
+        assert auto_data["contacts"]["阿哲"]["can_auto_send"] is True
+        assert auto_data["contacts"]["小李"]["can_auto_send"] is True
+
+        # Per-contact toggle can still put 小李 back on draft review while 阿哲 stays automatic
+        st_li, _, raw_li = _http_request(
+            f"{server.base_url}/api/contacts/" + urllib.parse.quote("小李", safe="") + "/auto-send",
+            method="POST",
+            payload={"auto_send": False},
+        )
+        assert st_li == 200
+        assert json.loads(raw_li.decode("utf-8"))["can_auto_send"] is False
+
+        out_azhe = agent.process_batch(_make_batch("阿哲", "今晚吃啥"), wall_now=1000.0)
+        assert out_azhe.status == "auto_sent"
+        out_xiaoli = agent.process_batch(_make_batch("小李", "今晚吃啥"), wall_now=1010.0)
+        assert out_xiaoli.status == "copilot_draft"
+
+        # Restarting TwinAgent against same DB restores persisted switch states automatically
+        cfg_restarted = _make_m4_config(tmp_path, allow_auto_send=False, azhe_auto_send=False)
+        agent2 = TwinAgent(
+            cfg_restarted,
+            db,
+            SimulatedWeChatAdapter(cfg_restarted, db),
+            notifier=Notifier(enable_toast=False),
+            now_dt_fn=lambda: datetime(2026, 12, 12, 15, 5, 0),
+        )
+        try:
+            assert agent2.cfg.wechat.idle_guard_enabled is False
+            assert agent2.cfg.allow_auto_send is True
+            assert agent2.cfg.can_auto_send("阿哲") is True
+            assert agent2.cfg.can_auto_send("小李") is False
+        finally:
+            agent2.shutdown(wait=True)
+    finally:
+        server.stop()
+        agent.shutdown(wait=True)
