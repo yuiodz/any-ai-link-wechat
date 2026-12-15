@@ -22,13 +22,40 @@ from src.main import (
 
 logger = logging.getLogger(__name__)
 
+_WEB_UI_DIR = (Path(__file__).resolve().parent / "web_ui").resolve()
+
 _MIME_OVERRIDES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
     ".png": "image/png",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".gif": "image/gif",
     ".webp": "image/webp",
 }
+
+_ALLOWED_STATIC_SUFFIXES = frozenset({
+    ".html",
+    ".css",
+    ".js",
+    ".json",
+    ".svg",
+    ".woff2",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+})
+
+_FALLBACK_DASHBOARD_HTML = """<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8" /><title>WeChat Twin Copilot 控制台</title></head>
+<body><h1>WeChat Twin Copilot</h1><p>缺少静态页面文件 src/web_ui/index.html</p></body></html>
+"""
 
 _DRAFT_ACTION_RE = re.compile(r"^/api/drafts/(\d+)/(approve|regenerate|discard)$")
 _HANDOFF_RESOLVE_RE = re.compile(r"^/api/handoffs/(\d+)/resolve$")
@@ -118,13 +145,40 @@ class _CopilotRequestHandler(BaseHTTPRequestHandler):
             return False, {}
         return True, parsed
 
+    def _resolve_static_asset(self, rel_path: str) -> Path | None:
+        raw = urllib.parse.unquote(rel_path).lstrip("/")
+        if not raw or "\\" in raw or "\x00" in raw:
+            return None
+        parts = raw.split("/")
+        if any(p in ("", ".", "..") or p.startswith(".") for p in parts):
+            return None
+        candidate = (_WEB_UI_DIR / Path(*parts)).resolve()
+        if not candidate.is_relative_to(_WEB_UI_DIR) or not candidate.is_file():
+            return None
+        if candidate.suffix.lower() not in _ALLOWED_STATIC_SUFFIXES:
+            return None
+        return candidate
+
     def do_GET(self) -> None:  # noqa: N802
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
 
-        if path == "/":
-            self._send_bytes(200, "text/html; charset=utf-8", _DASHBOARD_HTML.encode("utf-8"))
+        if path in ("/", "/index.html"):
+            index_file = (_WEB_UI_DIR / "index.html").resolve()
+            if index_file.is_relative_to(_WEB_UI_DIR) and index_file.is_file():
+                self._send_bytes(200, "text/html; charset=utf-8", index_file.read_bytes())
+            else:
+                self._send_bytes(200, "text/html; charset=utf-8", _FALLBACK_DASHBOARD_HTML.encode("utf-8"))
+            return
+
+        if path.startswith("/assets/"):
+            asset = self._resolve_static_asset(path[len("/assets/"):])
+            if asset is None:
+                self._send_json(404, {"ok": False, "error": "not_found"})
+                return
+            ctype = _MIME_OVERRIDES.get(asset.suffix.lower(), "application/octet-stream")
+            self._send_bytes(200, ctype, asset.read_bytes())
             return
 
         if path == "/api/health":
@@ -371,647 +425,3 @@ class WebPanelServer:
             pass
         if thread is not None and thread.is_alive():
             thread.join(timeout=3.0)
-
-
-_DASHBOARD_HTML = r"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>WeChat Twin Copilot 控制台</title>
-<style>
-  :root {
-    --bg: #0f172a;
-    --panel: #1e293b;
-    --panel-alt: #162032;
-    --border: #334155;
-    --text: #e2e8f0;
-    --muted: #94a3b8;
-    --accent: #10b981;
-    --accent-hover: #059669;
-    --warn: #f59e0b;
-    --danger: #ef4444;
-    --info: #38bdf8;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    line-height: 1.5;
-  }
-  header {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    background: rgba(15, 23, 42, 0.94);
-    backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--border);
-    padding: 14px 24px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .brand { display: flex; align-items: center; gap: 12px; }
-  .brand h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: 0.2px; }
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 10px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 600;
-    border: 1px solid var(--border);
-    background: var(--panel);
-  }
-  .pill.ok { border-color: rgba(16,185,129,0.5); color: #6ee7b7; background: rgba(16,185,129,0.12); }
-  .pill.warn { border-color: rgba(245,158,11,0.5); color: #fcd34d; background: rgba(245,158,11,0.12); }
-  .pill.danger { border-color: rgba(239,68,68,0.6); color: #fca5a5; background: rgba(239,68,68,0.16); }
-  .pill.info { border-color: rgba(56,189,248,0.5); color: #7dd3fc; background: rgba(56,189,248,0.12); }
-  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  button {
-    cursor: pointer;
-    border: 1px solid var(--border);
-    background: var(--panel);
-    color: var(--text);
-    padding: 7px 14px;
-    border-radius: 8px;
-    font-size: 13px;
-    font-weight: 600;
-    transition: background 0.15s, border-color 0.15s, opacity 0.15s;
-  }
-  button:hover { background: #293548; }
-  button:disabled { opacity: 0.5; cursor: not-allowed; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #052e16; }
-  button.primary:hover { background: var(--accent-hover); }
-  button.danger { background: rgba(239,68,68,0.18); border-color: rgba(239,68,68,0.55); color: #fecaca; }
-  button.danger.active { background: var(--danger); color: #fff; border-color: var(--danger); }
-  button.warn { background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.45); color: #fde68a; }
-  main {
-    max-width: 1320px;
-    margin: 0 auto;
-    padding: 20px 24px 48px;
-    display: grid;
-    grid-template-columns: 1.7fr 1fr;
-    gap: 20px;
-  }
-  @media (max-width: 980px) {
-    main { grid-template-columns: 1fr; }
-  }
-  .health-strip {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-    gap: 12px;
-  }
-  .stat-card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 12px 14px;
-  }
-  .stat-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-  .stat-val { font-size: 15px; font-weight: 700; font-family: var(--mono); word-break: break-word; }
-  .section {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 16px;
-    margin-bottom: 20px;
-  }
-  .section-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 14px;
-  }
-  .section-head h2 { margin: 0; font-size: 16px; }
-  .card {
-    background: var(--panel-alt);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 14px;
-    margin-bottom: 12px;
-  }
-  .card:last-child { margin-bottom: 0; }
-  .card-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
-    flex-wrap: wrap;
-  }
-  .contact-name { font-size: 15px; font-weight: 700; color: #f8fafc; }
-  .meta { font-size: 12px; color: var(--muted); }
-  .incoming-box {
-    background: rgba(15, 23, 42, 0.7);
-    border-left: 3px solid var(--info);
-    padding: 8px 10px;
-    border-radius: 6px;
-    font-size: 13px;
-    margin-bottom: 10px;
-    white-space: pre-wrap;
-  }
-  .reason-line { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
-  textarea.reply-editor {
-    width: 100%;
-    min-height: 76px;
-    background: #0b1220;
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 9px 11px;
-    font-size: 14px;
-    font-family: inherit;
-    resize: vertical;
-  }
-  textarea.reply-editor:focus, input.instr-input:focus {
-    outline: none;
-    border-color: var(--info);
-  }
-  .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
-  .meme-preview {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 8px;
-    padding: 8px;
-    border-radius: 8px;
-    background: rgba(15, 23, 42, 0.5);
-  }
-  .meme-preview img { width: 56px; height: 56px; object-fit: contain; border-radius: 6px; background: #0f172a; }
-  .action-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 10px;
-    align-items: center;
-  }
-  input.instr-input {
-    flex: 1 1 180px;
-    min-width: 150px;
-    background: #0b1220;
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 7px 10px;
-    font-size: 13px;
-  }
-  .empty { text-align: center; color: var(--muted); padding: 24px 8px; font-size: 13px; }
-  #toast {
-    position: fixed;
-    right: 20px;
-    bottom: 20px;
-    padding: 10px 16px;
-    border-radius: 10px;
-    background: #0b1220;
-    border: 1px solid var(--border);
-    color: var(--text);
-    font-size: 13px;
-    display: none;
-    z-index: 50;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
-  }
-</style>
-</head>
-<body>
-<header>
-  <div class="brand">
-    <h1>WeChat Twin Copilot 控制台</h1>
-    <span id="mode-pill" class="pill info">mode=copilot</span>
-    <span id="lock-pill" class="pill">草稿审核模式</span>
-  </div>
-  <div class="controls">
-    <span id="sync-note" class="meta">仅本地回环 127.0.0.1</span>
-    <button id="autoreply-btn" type="button">自动回话: 已关闭</button>
-    <button id="idleguard-btn" type="button">键鼠8s保护: 开启</button>
-    <button id="refresh-btn" type="button">立即刷新</button>
-    <button id="estop-btn" type="button" class="danger">全局急停: 关闭</button>
-  </div>
-</header>
-
-<main>
-  <section class="health-strip" id="health-strip"></section>
-
-  <div>
-    <section class="section">
-      <div class="section-head">
-        <h2>待审核回复草稿 <span id="draft-count" class="pill">0</span></h2>
-        <select id="draft-filter" style="background:#0b1220;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:5px 8px;font-size:12px;">
-          <option value="draft">仅待审核 (draft)</option>
-          <option value="all">全部记录</option>
-        </select>
-      </div>
-      <div id="drafts-list"></div>
-    </section>
-  </div>
-
-  <div>
-    <section class="section">
-      <div class="section-head">
-        <h2>人工接管队列 <span id="handoff-count" class="pill warn">0</span></h2>
-      </div>
-      <div id="handoffs-list"></div>
-    </section>
-
-    <section class="section">
-      <div class="section-head">
-        <h2>白名单与双锁状态</h2>
-      </div>
-      <div id="contacts-list"></div>
-    </section>
-  </div>
-</main>
-
-<div id="toast"></div>
-
-<script>
-const state = {
-  data: null,
-  draftEdits: {},
-  instrEdits: {},
-  editingId: null,
-  timer: null,
-};
-
-function esc(val) {
-  return String(val ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function fmtTime(ts) {
-  if (!ts || Number(ts) <= 0) return "从未";
-  const d = new Date(Number(ts) * 1000);
-  return d.toLocaleTimeString("zh-CN", { hour12: false });
-}
-
-function showToast(msg, isErr = false) {
-  const el = document.getElementById("toast");
-  el.textContent = msg;
-  el.style.borderColor = isErr ? "#ef4444" : "#10b981";
-  el.style.display = "block";
-  clearTimeout(el._t);
-  el._t = setTimeout(() => { el.style.display = "none"; }, 3200);
-}
-
-async function api(url, method = "GET", body = null) {
-  const opts = { method, headers: {} };
-  if (body !== null) {
-    opts.headers["Content-Type"] = "application/json";
-    opts.body = JSON.stringify(body);
-  }
-  const resp = await fetch(url, opts);
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok) {
-    throw new Error(data.error || ("HTTP " + resp.status));
-  }
-  return data;
-}
-
-function renderHealth(health) {
-  const modePill = document.getElementById("mode-pill");
-  modePill.textContent = "mode=" + (health.mode || "copilot");
-
-  const lockPill = document.getElementById("lock-pill");
-  const autoBtn = document.getElementById("autoreply-btn");
-  if (health.auto_reply_enabled) {
-    lockPill.textContent = "自动回话=已开启(免审批)";
-    lockPill.className = "pill warn";
-    autoBtn.textContent = "自动回话(免审批): 已开启";
-    autoBtn.className = "primary";
-  } else {
-    lockPill.textContent = health.emergency_stop ? "全局急停=仅草稿" : "模式=草稿人工审核";
-    lockPill.className = "pill ok";
-    autoBtn.textContent = "自动回话(免审批): 已关闭";
-    autoBtn.className = "";
-  }
-
-  const idleBtn = document.getElementById("idleguard-btn");
-  const idleEnabled = health.idle_guard_enabled !== false;
-  if (idleEnabled) {
-    idleBtn.textContent = `键鼠${health.configured_idle_guard_seconds || health.idle_guard_seconds || 8}s保护: 开启`;
-    idleBtn.className = "warn";
-  } else {
-    idleBtn.textContent = "键鼠8s保护: 已关闭(实时响应)";
-    idleBtn.className = "";
-  }
-
-  const estopBtn = document.getElementById("estop-btn");
-  if (health.emergency_stop) {
-    estopBtn.textContent = "全局急停: 已激活 (点击恢复)";
-    estopBtn.classList.add("active");
-  } else {
-    estopBtn.textContent = "全局急停: 关闭";
-    estopBtn.classList.remove("active");
-  }
-
-  const rectText = health.window_rect
-    ? `${health.window_rect.width}x${health.window_rect.height}`
-    : "未定位";
-  const winBadge = health.window_ok
-    ? `<span class="pill ok">可用</span>`
-    : `<span class="pill danger">${esc(health.window_status_reason || "异常")}</span>`;
-  const idleText = !idleEnabled
-    ? `<span class="pill ok">已关闭 (实时无等待)</span>`
-    : (health.user_idle_seconds === null || health.user_idle_seconds === undefined
-      ? "空闲 (未知/非桌面)"
-      : `${health.user_idle_seconds}s / ${health.idle_guard_seconds}s ${health.user_is_idle ? "(空闲)" : "(键鼠活跃)"}`);
-
-  document.getElementById("health-strip").innerHTML = `
-    <div class="stat-card">
-      <div class="stat-label">微信窗口 HWND / 尺寸</div>
-      <div class="stat-val">${health.hwnd || 0} · ${rectText}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">窗口可见与遮挡</div>
-      <div class="stat-val">${winBadge}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">用户键鼠空闲保护</div>
-      <div class="stat-val">${idleEnabled ? esc(idleText) : idleText}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">最近扫描时间</div>
-      <div class="stat-val">${esc(fmtTime(health.last_scan_time))}</div>
-    </div>
-  `;
-}
-
-function renderDrafts(drafts) {
-  const filter = document.getElementById("draft-filter").value;
-  const pendingCount = drafts.filter(d => d.status === "draft").length;
-  document.getElementById("draft-count").textContent = String(pendingCount);
-
-  const visible = filter === "draft" ? drafts.filter(d => d.status === "draft") : drafts;
-  const container = document.getElementById("drafts-list");
-  if (!visible.length) {
-    container.innerHTML = `<div class="empty">暂无${filter === "draft" ? "待审核" : ""}草稿</div>`;
-    return;
-  }
-
-  container.innerHTML = visible.map(d => {
-    const id = d.id;
-    const isPending = d.status === "draft";
-    const initialLines = (d.replies && d.replies.length ? d.replies : (d.edited_replies || [])).join("\n");
-    const editText = Object.prototype.hasOwnProperty.call(state.draftEdits, id)
-      ? state.draftEdits[id]
-      : initialLines;
-    const instrText = state.instrEdits[id] || "";
-    const statusClass = d.status === "approved" || d.status === "auto_sent"
-      ? "ok"
-      : (d.status === "discarded" || d.status === "regenerated" ? "warn" : "info");
-    const memeHtml = d.meme_tag
-      ? `<div class="meme-preview"><img src="/api/meme?tag=${encodeURIComponent(d.meme_tag)}" alt="${esc(d.meme_tag)}" onerror="this.style.display='none'" /><div><div class="meta">附带表情包标签</div><strong>${esc(d.meme_tag)}</strong></div></div>`
-      : "";
-
-    return `
-      <div class="card" data-draft-id="${id}">
-        <div class="card-top">
-          <div>
-            <span class="contact-name">${esc(d.contact)}</span>
-            <span class="meta"> · #${id} · ${esc(fmtTime(d.created_at))}</span>
-          </div>
-          <span class="pill ${statusClass}">${esc(d.status)}</span>
-        </div>
-        <div class="incoming-box">${esc(d.incoming_text)}</div>
-        <div class="reason-line">理由: ${esc(d.reason || "无")} ${d.user_instruction ? `｜ 指引: ${esc(d.user_instruction)}` : ""}</div>
-        <textarea class="reply-editor" data-id="${id}" ${isPending ? "" : "readonly"}>${esc(editText)}</textarea>
-        <div class="hint">每行作为一条独立微信气泡发送；修改后批准将自动脱敏写入该联系人的 style_feedback</div>
-        ${memeHtml}
-        ${isPending ? `
-          <div class="action-row">
-            <button type="button" class="primary" onclick="approveDraft(${id})">批准并发送</button>
-            <input type="text" class="instr-input" data-instr-id="${id}" value="${esc(instrText)}" placeholder="重生成指引（如：语气更随意、简短点）" />
-            <button type="button" class="warn" onclick="regenDraft(${id})">重新生成</button>
-            <button type="button" class="danger" onclick="discardDraft(${id})">丢弃</button>
-          </div>
-        ` : ""}
-      </div>
-    `;
-  }).join("");
-
-  container.querySelectorAll("textarea.reply-editor").forEach(el => {
-    const id = Number(el.dataset.id);
-    el.addEventListener("focus", () => { state.editingId = id; });
-    el.addEventListener("blur", () => { if (state.editingId === id) state.editingId = null; });
-    el.addEventListener("input", () => { state.draftEdits[id] = el.value; });
-  });
-  container.querySelectorAll("input.instr-input").forEach(el => {
-    const id = Number(el.dataset.instrId);
-    el.addEventListener("focus", () => { state.editingId = id; });
-    el.addEventListener("blur", () => { if (state.editingId === id) state.editingId = null; });
-    el.addEventListener("input", () => { state.instrEdits[id] = el.value; });
-  });
-}
-
-function renderHandoffs(handoffs) {
-  const pending = handoffs.filter(h => h.status === "pending");
-  document.getElementById("handoff-count").textContent = String(pending.length);
-  const container = document.getElementById("handoffs-list");
-  if (!pending.length) {
-    container.innerHTML = `<div class="empty">暂无待人工接管事件</div>`;
-    return;
-  }
-  container.innerHTML = pending.map(h => `
-    <div class="card">
-      <div class="card-top">
-        <span class="contact-name">${esc(h.contact)}</span>
-        <span class="pill danger">${esc(h.layer)} · ${esc(fmtTime(h.created_at))}</span>
-      </div>
-      <div class="reason-line">${esc(h.reason)}</div>
-      <div class="incoming-box">${esc(h.snippet)}</div>
-      <div class="action-row">
-        <button type="button" class="primary" onclick="resolveHandoff(${h.id})">解除暂停并标记已处理</button>
-      </div>
-    </div>
-  `).join("");
-}
-
-function renderContacts(contacts) {
-  const list = Object.values(contacts || {});
-  const container = document.getElementById("contacts-list");
-  if (!list.length) {
-    container.innerHTML = `<div class="empty">暂无配置联系人</div>`;
-    return;
-  }
-  container.innerHTML = list.map(c => {
-    const pausePill = c.status === "paused"
-      ? `<span class="pill danger">已暂停</span>`
-      : `<span class="pill ok">活跃</span>`;
-    const autoPill = c.can_auto_send
-      ? `<span class="pill warn">双锁自动发</span>`
-      : `<span class="pill">草稿审核</span>`;
-    return `
-      <div class="card">
-        <div class="card-top">
-          <div>
-            <span class="contact-name">${esc(c.name)}</span>
-            <span class="meta"> (${esc(c.relationship || "好友")})</span>
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">${pausePill}${autoPill}</div>
-        </div>
-        <div class="meta">启用=${c.enabled} · contact.auto_send=${c.auto_send} · 本小时=${c.replies_last_hour}/${c.max_replies_per_hour}</div>
-        ${c.reason ? `<div class="reason-line">原因: ${esc(c.reason)}</div>` : ""}
-        <div class="action-row">
-          ${c.enabled ? `
-            <button type="button" class="toggle-autosend-btn ${c.auto_send ? "warn" : "primary"}" data-contact="${esc(c.name)}" data-next="${!c.auto_send}">${c.auto_send ? "关闭免审批(改草稿)" : "开启免审批自动回"}</button>
-          ` : ""}
-          ${c.status === "paused" ? `
-            <button type="button" class="unpause-btn" data-contact="${esc(c.name)}">解除暂停</button>
-          ` : ""}
-        </div>
-      </div>
-    `;
-  }).join("");
-
-  container.querySelectorAll("button.toggle-autosend-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      toggleContactAutoSend(btn.dataset.contact || "", btn.dataset.next === "true");
-    });
-  });
-  container.querySelectorAll("button.unpause-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      unpauseContact(btn.dataset.contact || "");
-    });
-  });
-}
-
-async function loadState(force = false) {
-  if (!force && state.editingId !== null) return;
-  try {
-    const data = await api("/api/state");
-    state.data = data;
-    renderHealth(data.health);
-    renderDrafts(data.drafts || []);
-    renderHandoffs(data.handoffs || []);
-    renderContacts(data.contacts || {});
-  } catch (err) {
-    showToast("刷新失败: " + err.message, true);
-  }
-}
-
-async function approveDraft(id) {
-  const rawText = Object.prototype.hasOwnProperty.call(state.draftEdits, id)
-    ? state.draftEdits[id]
-    : (document.querySelector(`textarea[data-id="${id}"]`)?.value || "");
-  const replies = rawText.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  try {
-    const res = await api(`/api/drafts/${id}/approve`, "POST", { replies });
-    delete state.draftEdits[id];
-    state.editingId = null;
-    showToast(res.interrupted ? "分段发送途中对方插话，已记录已发句子并重入防抖队列" : "已批准并完成发送");
-    await loadState(true);
-  } catch (err) {
-    showToast("发送未完成: " + err.message, true);
-    await loadState(true);
-  }
-}
-
-async function regenDraft(id) {
-  const instr = state.instrEdits[id] ?? (document.querySelector(`input[data-instr-id="${id}"]`)?.value || "");
-  try {
-    await api(`/api/drafts/${id}/regenerate`, "POST", { instruction: instr });
-    delete state.draftEdits[id];
-    delete state.instrEdits[id];
-    state.editingId = null;
-    showToast("已按指引重新生成草稿");
-    await loadState(true);
-  } catch (err) {
-    showToast("重新生成失败: " + err.message, true);
-  }
-}
-
-async function discardDraft(id) {
-  try {
-    await api(`/api/drafts/${id}/discard`, "POST", {});
-    delete state.draftEdits[id];
-    state.editingId = null;
-    showToast("已丢弃草稿 #" + id);
-    await loadState(true);
-  } catch (err) {
-    showToast("丢弃失败: " + err.message, true);
-  }
-}
-
-async function resolveHandoff(id) {
-  try {
-    await api(`/api/handoffs/${id}/resolve`, "POST", { unpause: true });
-    showToast("已解除暂停并标记人工接管完成");
-    await loadState(true);
-  } catch (err) {
-    showToast("处理失败: " + err.message, true);
-  }
-}
-
-async function unpauseContact(contactName) {
-  try {
-    await api(`/api/contacts/${encodeURIComponent(contactName)}/unpause`, "POST", {});
-    showToast("已恢复联系人");
-    await loadState(true);
-  } catch (err) {
-    showToast("恢复失败: " + err.message, true);
-  }
-}
-
-async function toggleContactAutoSend(contactName, nextVal) {
-  try {
-    const res = await api(`/api/contacts/${encodeURIComponent(contactName)}/auto-send`, "POST", { auto_send: nextVal });
-    showToast(`${contactName}: ${res.auto_send ? "已开启免审批自动回" : "已切回草稿审核"}`);
-    await loadState(true);
-  } catch (err) {
-    showToast("切换失败: " + err.message, true);
-  }
-}
-
-document.getElementById("autoreply-btn").addEventListener("click", async () => {
-  const currentlyOn = Boolean(state.data?.health?.auto_reply_enabled);
-  try {
-    const res = await api("/api/auto-reply", "POST", { enabled: !currentlyOn });
-    showToast(res.auto_reply_enabled ? "已开启自动回话模式：白名单好友将免审批自动回复（仍保留敏感拦截）" : "已切回草稿人工审核模式");
-    await loadState(true);
-  } catch (err) {
-    showToast("自动回话切换失败: " + err.message, true);
-  }
-});
-document.getElementById("idleguard-btn").addEventListener("click", async () => {
-  const currentlyEnabled = state.data?.health?.idle_guard_enabled !== false;
-  try {
-    const res = await api("/api/idle-guard", "POST", { enabled: !currentlyEnabled });
-    showToast(res.idle_guard_enabled ? `已开启键鼠 ${res.idle_guard_seconds}s 空闲保护` : "已关闭键鼠 8s 空闲保护：操作期间也会实时回复");
-    await loadState(true);
-  } catch (err) {
-    showToast("空闲保护切换失败: " + err.message, true);
-  }
-});
-document.getElementById("refresh-btn").addEventListener("click", () => loadState(true));
-document.getElementById("draft-filter").addEventListener("change", () => {
-  if (state.data) renderDrafts(state.data.drafts || []);
-});
-document.getElementById("estop-btn").addEventListener("click", async () => {
-  const currentlyStopped = Boolean(state.data?.health?.emergency_stop);
-  try {
-    const res = await api("/api/emergency-stop", "POST", { stopped: !currentlyStopped });
-    showToast(res.emergency_stop ? "全局急停已激活：所有联系人降级为草稿审核" : "已恢复正常策略");
-    await loadState(true);
-  } catch (err) {
-    showToast("急停切换失败: " + err.message, true);
-  }
-});
-
-loadState(true);
-state.timer = setInterval(() => loadState(false), 2500);
-</script>
-</body>
-</html>
-"""

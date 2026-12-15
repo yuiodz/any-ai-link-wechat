@@ -65,7 +65,10 @@ wechat-twin-agent/
 │   ├── prompt_builder.py       # 去AI味语风约束、style_feedback 高权重样本与纯语音防脑补规则
 │   ├── vision.py               # 多模态识图降级与本地梗图匹配
 │   ├── visual_adapter.py       # 纯视觉适配器（Idle Guard、剪贴板还原、右头像锚点、DWMWA_CLOAKED、停泊、分段打断）
-│   ├── web_panel.py            # 本地 127.0.0.1 ThreadingHTTPServer + 单文件 Web Copilot 控制台
+│   ├── web_panel.py            # 本地 127.0.0.1 ThreadingHTTPServer REST API 与静态前端宿主
+│   ├── web_ui/                 # 解耦前端静态目录（支持 F5 热重载）
+│   │   ├── index.html          # 单文件控制台界面（可独立替换/美化）
+│   │   └── FRONTEND_PROMPT.md  # 给其他 AI 重写高颜值科技风前端的提示词与 API 契约
 │   ├── wechat_adapter.py       # pyweixin UIA 备选适配器、异常类型与传输协议定义
 │   └── tools/
 │       ├── check_env.py        # 视觉/OCR 探活、debug_regions 生成与文件传输助手自检

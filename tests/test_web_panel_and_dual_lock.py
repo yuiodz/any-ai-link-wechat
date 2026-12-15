@@ -690,6 +690,19 @@ def test_web_panel_runtime_auto_reply_and_idle_guard_switches_persist(tmp_path: 
             assert agent2.cfg.can_auto_send("小李") is False
         finally:
             agent2.shutdown(wait=True)
+
+        # Static web_ui host & path traversal blocks
+        st_idx, hdr_idx, body_idx = _http_request(f"{server.base_url}/index.html")
+        assert st_idx == 200 and "text/html" in hdr_idx["content-type"]
+        assert "WeChat Twin Copilot" in body_idx.decode("utf-8")
+        for blocked in (
+            "/assets/../.env",
+            "/assets/%2e%2e/%2e%2e/.env",
+            "/assets/FRONTEND_PROMPT.md",
+            "/assets/.hidden",
+        ):
+            st_blk, _, _ = _http_request(f"{server.base_url}{blocked}")
+            assert st_blk == 404
     finally:
         server.stop()
         agent.shutdown(wait=True)
