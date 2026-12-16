@@ -1,641 +1,3151 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>WeChat Twin Copilot 控制台</title>
-<style>
-  :root {
-    --bg: #0f172a;
-    --panel: #1e293b;
-    --panel-alt: #162032;
-    --border: #334155;
-    --text: #e2e8f0;
-    --muted: #94a3b8;
-    --accent: #10b981;
-    --accent-hover: #059669;
-    --warn: #f59e0b;
-    --danger: #ef4444;
-    --info: #38bdf8;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    line-height: 1.5;
-  }
-  header {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    background: rgba(15, 23, 42, 0.94);
-    backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--border);
-    padding: 14px 24px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .brand { display: flex; align-items: center; gap: 12px; }
-  .brand h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: 0.2px; }
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 10px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 600;
-    border: 1px solid var(--border);
-    background: var(--panel);
-  }
-  .pill.ok { border-color: rgba(16,185,129,0.5); color: #6ee7b7; background: rgba(16,185,129,0.12); }
-  .pill.warn { border-color: rgba(245,158,11,0.5); color: #fcd34d; background: rgba(245,158,11,0.12); }
-  .pill.danger { border-color: rgba(239,68,68,0.6); color: #fca5a5; background: rgba(239,68,68,0.16); }
-  .pill.info { border-color: rgba(56,189,248,0.5); color: #7dd3fc; background: rgba(56,189,248,0.12); }
-  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  button {
-    cursor: pointer;
-    border: 1px solid var(--border);
-    background: var(--panel);
-    color: var(--text);
-    padding: 7px 14px;
-    border-radius: 8px;
-    font-size: 13px;
-    font-weight: 600;
-    transition: background 0.15s, border-color 0.15s, opacity 0.15s;
-  }
-  button:hover { background: #293548; }
-  button:disabled { opacity: 0.5; cursor: not-allowed; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #052e16; }
-  button.primary:hover { background: var(--accent-hover); }
-  button.danger { background: rgba(239,68,68,0.18); border-color: rgba(239,68,68,0.55); color: #fecaca; }
-  button.danger.active { background: var(--danger); color: #fff; border-color: var(--danger); }
-  button.warn { background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.45); color: #fde68a; }
-  main {
-    max-width: 1320px;
-    margin: 0 auto;
-    padding: 20px 24px 48px;
-    display: grid;
-    grid-template-columns: 1.7fr 1fr;
-    gap: 20px;
-  }
-  @media (max-width: 980px) {
-    main { grid-template-columns: 1fr; }
-  }
-  .health-strip {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-    gap: 12px;
-  }
-  .stat-card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 12px 14px;
-  }
-  .stat-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-  .stat-val { font-size: 15px; font-weight: 700; font-family: var(--mono); word-break: break-word; }
-  .section {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 16px;
-    margin-bottom: 20px;
-  }
-  .section-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 14px;
-  }
-  .section-head h2 { margin: 0; font-size: 16px; }
-  .card {
-    background: var(--panel-alt);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 14px;
-    margin-bottom: 12px;
-  }
-  .card:last-child { margin-bottom: 0; }
-  .card-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
-    flex-wrap: wrap;
-  }
-  .contact-name { font-size: 15px; font-weight: 700; color: #f8fafc; }
-  .meta { font-size: 12px; color: var(--muted); }
-  .incoming-box {
-    background: rgba(15, 23, 42, 0.7);
-    border-left: 3px solid var(--info);
-    padding: 8px 10px;
-    border-radius: 6px;
-    font-size: 13px;
-    margin-bottom: 10px;
-    white-space: pre-wrap;
-  }
-  .reason-line { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
-  textarea.reply-editor {
-    width: 100%;
-    min-height: 76px;
-    background: #0b1220;
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 9px 11px;
-    font-size: 14px;
-    font-family: inherit;
-    resize: vertical;
-  }
-  textarea.reply-editor:focus, input.instr-input:focus {
-    outline: none;
-    border-color: var(--info);
-  }
-  .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
-  .meme-preview {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 8px;
-    padding: 8px;
-    border-radius: 8px;
-    background: rgba(15, 23, 42, 0.5);
-  }
-  .meme-preview img { width: 56px; height: 56px; object-fit: contain; border-radius: 6px; background: #0f172a; }
-  .action-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 10px;
-    align-items: center;
-  }
-  input.instr-input {
-    flex: 1 1 180px;
-    min-width: 150px;
-    background: #0b1220;
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 7px 10px;
-    font-size: 13px;
-  }
-  .empty { text-align: center; color: var(--muted); padding: 24px 8px; font-size: 13px; }
-  #toast {
-    position: fixed;
-    right: 20px;
-    bottom: 20px;
-    padding: 10px 16px;
-    border-radius: 10px;
-    background: #0b1220;
-    border: 1px solid var(--border);
-    color: var(--text);
-    font-size: 13px;
-    display: none;
-    z-index: 50;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
-  }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WeChat Twin Copilot · 任务控制中心</title>
+  <style>
+    :root {
+      --bg-obsidian: #070B12;
+      --bg-surface: rgba(14, 21, 34, 0.82);
+      --bg-surface-strong: rgba(16, 25, 40, 0.94);
+      --bg-inset: rgba(8, 13, 23, 0.72);
+      --bg-elevated: rgba(20, 30, 48, 0.88);
+      --border-hairline: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.24);
+      --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+      --text-primary: #F1F5F9;
+      --text-secondary: #A8B8CC;
+      --text-muted: #8496AD;
+
+      --emerald: #10B981;
+      --emerald-dim: rgba(16, 185, 129, 0.14);
+      --emerald-border: rgba(16, 185, 129, 0.34);
+
+      --amber: #F59E0B;
+      --amber-dim: rgba(245, 158, 11, 0.15);
+      --amber-border: rgba(245, 158, 11, 0.4);
+
+      --coral: #EF4444;
+      --coral-dim: rgba(239, 68, 68, 0.14);
+      --coral-border: rgba(239, 68, 68, 0.42);
+
+      --cyan: #38BDF8;
+      --cyan-dim: rgba(56, 189, 248, 0.13);
+      --cyan-border: rgba(56, 189, 248, 0.36);
+
+      --font-sans: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas, "Liberation Mono", Menlo, monospace;
+
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 7px;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--bg-obsidian);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      overflow-x: hidden;
+    }
+
+    body {
+      background-image:
+        radial-gradient(ellipse 68% 36% at 16% 0%, rgba(13, 40, 36, 0.85), transparent 62%),
+        radial-gradient(ellipse 62% 34% at 84% 0%, rgba(12, 30, 53, 0.88), transparent 64%),
+        radial-gradient(rgba(148, 163, 184, 0.15) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 22px 22px;
+      background-attachment: fixed;
+    }
+
+    body.is-emergency-stop {
+      background-image:
+        radial-gradient(ellipse 74% 38% at 50% 0%, rgba(127, 29, 29, 0.42), transparent 64%),
+        radial-gradient(rgba(239, 68, 68, 0.14) 1px, transparent 1px);
+      background-size: 100% 100%, 22px 22px;
+    }
+
+    .mono, .tabular {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    button, input, textarea {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      padding: 0;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+    }
+
+    button:disabled {
+      opacity: 0.52;
+      cursor: not-allowed;
+    }
+
+    /* ==================== COMMAND DOCK ==================== */
+    .command-dock {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(7, 11, 18, 0.84);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border-hairline);
+      box-shadow: 0 8px 28px -18px rgba(0, 0, 0, 0.9);
+    }
+
+    .command-dock-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(155deg, rgba(16, 185, 129, 0.16), rgba(14, 21, 34, 0.92));
+      border: 1px solid rgba(16, 185, 129, 0.34);
+      box-shadow: var(--inner-highlight);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .brand-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-name {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #F8FAFC;
+      white-space: nowrap;
+    }
+
+    .mode-capsule {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--cyan);
+      background: var(--cyan-dim);
+      border: 1px solid var(--cyan-border);
+      white-space: nowrap;
+    }
+
+    .master-status-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .live-pulse {
+      position: relative;
+      display: inline-flex;
+      width: 9px;
+      height: 9px;
+      flex-shrink: 0;
+    }
+
+    .live-pulse-core {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--emerald);
+      position: relative;
+      z-index: 2;
+      transition: background-color 180ms var(--ease-out);
+    }
+
+    .live-pulse-ring {
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      border: 1.5px solid var(--emerald);
+      opacity: 0;
+      animation: telemetryPulse 2.4s var(--ease-out) infinite;
+    }
+
+    .live-pulse[data-tone="amber"] .live-pulse-core { background: var(--amber); }
+    .live-pulse[data-tone="amber"] .live-pulse-ring { border-color: var(--amber); }
+    .live-pulse[data-tone="red"] .live-pulse-core { background: var(--coral); }
+    .live-pulse[data-tone="red"] .live-pulse-ring { border-color: var(--coral); }
+
+    @keyframes telemetryPulse {
+      0% { transform: scale(0.55); opacity: 0.78; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+
+    /* Hardware Switches in Dock */
+    .dock-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .switch-shell {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 40px;
+      padding: 5px 10px 5px 12px;
+      border-radius: var(--radius-md);
+      background: rgba(14, 21, 34, 0.9);
+      border: 1px solid var(--border-hairline);
+      box-shadow: var(--inner-highlight);
+      transition: border-color 180ms var(--ease-out), background-color 180ms var(--ease-out), box-shadow 180ms var(--ease-out), transform 140ms var(--ease-out);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .switch-shell:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      background: rgba(20, 30, 48, 0.94);
+    }
+
+    .switch-shell:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .switch-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      line-height: 1.2;
+    }
+
+    .switch-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .switch-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* Segmented Auto-Reply Toggle */
+    .segmented-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border-radius: 7px;
+      background: rgba(7, 11, 18, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      gap: 2px;
+    }
+
+    .seg-opt {
+      padding: 3px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+    }
+
+    .switch-shell[aria-pressed="false"] .seg-opt[data-state="off"] {
+      background: rgba(148, 163, 184, 0.16);
+      color: var(--text-primary);
+    }
+
+    .switch-shell.auto-reply-btn[aria-pressed="true"] {
+      border-color: var(--amber-border);
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.16), rgba(14, 21, 34, 0.92));
+      box-shadow: var(--inner-highlight), 0 0 22px -6px rgba(245, 158, 11, 0.42);
+    }
+
+    .switch-shell.auto-reply-btn[aria-pressed="true"] .switch-sub {
+      color: #FCD34D;
+    }
+
+    .switch-shell.auto-reply-btn[aria-pressed="true"] .seg-opt[data-state="on"] {
+      background: var(--amber);
+      color: #070B12;
+    }
+
+    /* Idle Guard Toggle */
+    .led-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(16, 185, 129, 0.14);
+      color: #6EE7B7;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .led-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald);
+    }
+
+    .switch-shell.idle-guard-btn[aria-pressed="true"] {
+      border-color: var(--cyan-border);
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.13), rgba(14, 21, 34, 0.92));
+    }
+
+    .switch-shell.idle-guard-btn[aria-pressed="true"] .led-chip {
+      background: var(--cyan-dim);
+      color: #7DD3FC;
+      border-color: var(--cyan-border);
+    }
+
+    .switch-shell.idle-guard-btn[aria-pressed="true"] .led-dot {
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan);
+    }
+
+    /* Emergency Stop Hazard Switch */
+    .estop-wrapper {
+      padding: 2px;
+      border-radius: 11px;
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(239, 68, 68, 0.72) 0px,
+        rgba(239, 68, 68, 0.72) 6px,
+        rgba(15, 23, 42, 0.92) 6px,
+        rgba(15, 23, 42, 0.92) 12px
+      );
+      flex-shrink: 0;
+      transition: transform 140ms var(--ease-out), box-shadow 180ms var(--ease-out);
+    }
+
+    .estop-wrapper.is-active {
+      box-shadow: 0 0 26px -4px rgba(239, 68, 68, 0.65);
+    }
+
+    .estop-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 36px;
+      padding: 6px 14px;
+      border-radius: 9px;
+      background: rgba(18, 12, 18, 0.94);
+      color: #FCA5A5;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+    }
+
+    .estop-btn:hover:not(:disabled) {
+      background: rgba(48, 15, 20, 0.96);
+      color: #FEE2E2;
+    }
+
+    .estop-btn[aria-pressed="true"] {
+      background: var(--coral);
+      color: #FFFFFF;
+    }
+
+    .estop-btn[aria-pressed="true"]:hover:not(:disabled) {
+      background: #DC2626;
+    }
+
+    .refresh-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 40px;
+      padding: 0 12px;
+      border-radius: var(--radius-md);
+      background: rgba(14, 21, 34, 0.9);
+      border: 1px solid var(--border-hairline);
+      box-shadow: var(--inner-highlight);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: color 160ms var(--ease-out), border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+    }
+
+    .refresh-btn:hover:not(:disabled) {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+      background: var(--bg-elevated);
+    }
+
+    .refresh-btn.is-spinning svg {
+      animation: spin360 680ms linear infinite;
+    }
+
+    @keyframes spin360 {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ==================== MAIN WORKSPACE ==================== */
+    .workspace {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Alert Banner */
+    .alert-strip {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--coral-border);
+      background: linear-gradient(90deg, rgba(239, 68, 68, 0.16), rgba(14, 21, 34, 0.9));
+      box-shadow: var(--inner-highlight);
+    }
+
+    .alert-strip.is-visible {
+      display: flex;
+    }
+
+    .alert-strip[data-tone="amber"] {
+      border-color: var(--amber-border);
+      background: linear-gradient(90deg, rgba(245, 158, 11, 0.15), rgba(14, 21, 34, 0.9));
+    }
+
+    .alert-strip-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .alert-strip-left svg {
+      flex-shrink: 0;
+    }
+
+    .alert-strip-text {
+      font-size: 13px;
+      font-weight: 600;
+      color: #FEE2E2;
+    }
+
+    .alert-strip[data-tone="amber"] .alert-strip-text {
+      color: #FEF3C7;
+    }
+
+    /* Bento Card Shell */
+    .bento-card {
+      position: relative;
+      background: var(--bg-surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--inner-highlight), 0 14px 36px -22px rgba(0, 0, 0, 0.86);
+      overflow: hidden;
+    }
+
+    .card-reticle {
+      position: absolute;
+      pointer-events: none;
+      color: rgba(148, 163, 184, 0.34);
+    }
+
+    .card-reticle.tl { top: 6px; left: 6px; }
+    .card-reticle.tr { top: 6px; right: 6px; }
+    .card-reticle.bl { bottom: 6px; left: 6px; }
+    .card-reticle.br { bottom: 6px; right: 6px; }
+
+    /* ==================== TELEMETRY BENTO (4 CARDS) ==================== */
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .tele-card {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 122px;
+      transition: border-color 180ms var(--ease-out);
+    }
+
+    .tele-card.is-danger {
+      border-color: var(--coral-border);
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.1), var(--bg-surface));
+    }
+
+    .tele-card.is-amber {
+      border-color: var(--amber-border);
+    }
+
+    .tele-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .tele-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.01em;
+    }
+
+    .tele-code {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .tele-main {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .tele-value {
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #F8FAFC;
+      line-height: 1.2;
+    }
+
+    .tele-unit {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-left: 4px;
+    }
+
+    .tele-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .tele-bar-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.14);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .tele-bar-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 99px;
+      background: var(--emerald);
+      transform-origin: left center;
+      transition: transform 240ms var(--ease-out), background-color 200ms var(--ease-out);
+    }
+
+    .tele-bar-fill.is-danger { background: var(--coral); }
+    .tele-bar-fill.is-cyan { background: var(--cyan); }
+    .tele-bar-fill.is-amber { background: var(--amber); }
+
+    .scan-sweep-track {
+      width: 100%;
+      height: 3px;
+      border-radius: 99px;
+      background: rgba(56, 189, 248, 0.12);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .scan-sweep-beam {
+      position: absolute;
+      inset: 0;
+      width: 45%;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+      transform: translateX(-110%);
+      opacity: 0;
+    }
+
+    .scan-sweep-beam.is-sweeping {
+      animation: scanBeam 900ms var(--ease-out) 1;
+    }
+
+    @keyframes scanBeam {
+      0% { transform: translateX(-110%); opacity: 0.9; }
+      100% { transform: translateX(260%); opacity: 0; }
+    }
+
+    .status-text-emerald { color: #34D399; font-weight: 600; }
+    .status-text-coral { color: #F87171; font-weight: 600; }
+    .status-text-amber { color: #FBBF24; font-weight: 600; }
+    .status-text-cyan { color: #7DD3FC; font-weight: 600; }
+
+    /* ==================== DUAL-COLUMN CONSOLE ==================== */
+    .console-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.68fr) minmax(350px, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .console-col {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+
+    .panel-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #F8FAFC;
+    }
+
+    .panel-count {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .edit-lock-indicator {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #FCD34D;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--amber-dim);
+      border: 1px solid var(--amber-border);
+    }
+
+    .edit-lock-indicator.is-visible {
+      display: inline-flex;
+    }
+
+    /* Filter Segmented Control */
+    .filter-tabs {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: 9px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-hairline);
+      gap: 3px;
+    }
+
+    .filter-tab {
+      min-height: 30px;
+      padding: 4px 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+    }
+
+    .filter-tab:hover {
+      color: var(--text-primary);
+    }
+
+    .filter-tab[aria-pressed="true"] {
+      background: rgba(56, 189, 248, 0.16);
+      color: #E0F2FE;
+      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.34);
+    }
+
+    /* ==================== DRAFTS STREAM ==================== */
+    .drafts-body {
+      padding: 16px 20px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .draft-card {
+      border-radius: 12px;
+      background: rgba(10, 16, 28, 0.86);
+      border: 1px solid var(--border-hairline);
+      box-shadow: var(--inner-highlight);
+      overflow: hidden;
+      transition: border-color 180ms var(--ease-out);
+    }
+
+    .draft-card[data-status="draft"] {
+      border-color: rgba(56, 189, 248, 0.24);
+    }
+
+    .draft-card.is-dirty {
+      border-color: var(--amber-border);
+    }
+
+    .draft-card-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: rgba(14, 21, 34, 0.52);
+    }
+
+    .draft-identity {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .draft-contact {
+      font-size: 14px;
+      font-weight: 700;
+      color: #F8FAFC;
+    }
+
+    .draft-meta-sep {
+      color: rgba(148, 163, 184, 0.35);
+      user-select: none;
+    }
+
+    .draft-meta-item {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .status-badge.tone-draft {
+      background: var(--cyan-dim);
+      color: #7DD3FC;
+      border: 1px solid var(--cyan-border);
+    }
+
+    .status-badge.tone-approved {
+      background: var(--emerald-dim);
+      color: #6EE7B7;
+      border: 1px solid var(--emerald-border);
+    }
+
+    .status-badge.tone-auto_sent {
+      background: var(--amber-dim);
+      color: #FCD34D;
+      border: 1px solid var(--amber-border);
+    }
+
+    .status-badge.tone-regenerated {
+      background: rgba(129, 140, 248, 0.14);
+      color: #C7D2FE;
+      border: 1px solid rgba(129, 140, 248, 0.34);
+    }
+
+    .status-badge.tone-discarded {
+      background: rgba(100, 116, 139, 0.14);
+      color: var(--text-muted);
+      border: 1px solid rgba(100, 116, 139, 0.24);
+    }
+
+    .dirty-tag {
+      font-size: 11px;
+      font-weight: 600;
+      color: #FBBF24;
+    }
+
+    /* Incoming vs Reply Split */
+    .draft-workspace {
+      padding: 16px;
+      display: grid;
+      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.18fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .section-kicker {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .incoming-bubble {
+      padding: 12px 14px;
+      border-radius: 4px 12px 12px 12px;
+      background: rgba(30, 41, 59, 0.62);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      color: #E2E8F0;
+      font-size: 13.5px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .draft-reason {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(148, 163, 184, 0.1);
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      word-break: break-word;
+    }
+
+    .draft-reason-label {
+      color: var(--text-muted);
+      margin-right: 6px;
+    }
+
+    /* Meme Preview with Precision Corner Brackets */
+    .meme-preview {
+      margin-top: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px;
+      border-radius: 10px;
+      background: rgba(7, 11, 18, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      position: relative;
+      max-width: 100%;
+    }
+
+    .meme-frame {
+      position: relative;
+      width: 72px;
+      height: 72px;
+      padding: 4px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+    }
+
+    .meme-frame::before,
+    .meme-frame::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .meme-frame::before {
+      border-top: 1.5px solid var(--cyan);
+      border-left: 1.5px solid var(--cyan);
+      width: 12px;
+      height: 12px;
+    }
+
+    .meme-frame::after {
+      border-bottom: 1.5px solid var(--cyan);
+      border-right: 1.5px solid var(--cyan);
+      width: 12px;
+      height: 12px;
+      top: auto;
+      left: auto;
+    }
+
+    .meme-img {
+      width: 64px;
+      height: 64px;
+      object-fit: cover;
+      border-radius: 6px;
+      display: block;
+      background: rgba(15, 23, 42, 0.9);
+    }
+
+    .meme-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .meme-label {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .meme-tag-text {
+      font-size: 13px;
+      font-weight: 600;
+      color: #E2E8F0;
+    }
+
+    /* Line-numbered WeChat Bubble Editor */
+    .reply-editor-shell {
+      display: grid;
+      grid-template-columns: 38px minmax(0, 1fr);
+      border-radius: 10px;
+      background: var(--bg-inset);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      overflow: hidden;
+      transition: border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+    }
+
+    .reply-editor-shell:focus-within {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
+    }
+
+    .line-gutter {
+      padding: 10px 0;
+      background: rgba(14, 21, 34, 0.72);
+      border-right: 1px solid rgba(148, 163, 184, 0.12);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      line-height: 22px;
+      text-align: center;
+      user-select: none;
+      overflow: hidden;
+    }
+
+    .line-gutter-num {
+      display: block;
+      height: 22px;
+    }
+
+    .reply-textarea {
+      width: 100%;
+      min-height: 92px;
+      padding: 10px 12px;
+      border: none;
+      background: transparent;
+      color: #F8FAFC;
+      font-size: 13.5px;
+      line-height: 22px;
+      resize: vertical;
+      outline: none;
+      white-space: pre;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+    }
+
+    .reply-textarea:focus-visible {
+      outline: none;
+    }
+
+    .btn-revert {
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #FCD34D;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.32);
+      transition: background-color 150ms var(--ease-out);
+    }
+
+    .btn-revert:hover {
+      background: rgba(245, 158, 11, 0.22);
+    }
+
+    .readonly-bubbles {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .readonly-bubble {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px 4px 10px 10px;
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.24);
+      font-size: 13px;
+      color: #ECFDF5;
+      word-break: break-word;
+    }
+
+    .readonly-bubble.is-discarded {
+      background: rgba(100, 116, 139, 0.1);
+      border-color: rgba(100, 116, 139, 0.22);
+      color: var(--text-muted);
+      text-decoration: line-through;
+    }
+
+    .bubble-index {
+      font-size: 11px;
+      color: #6EE7B7;
+      flex-shrink: 0;
+      padding-top: 1px;
+    }
+
+    .readonly-bubble.is-discarded .bubble-index {
+      color: var(--text-muted);
+    }
+
+    /* Draft Action Bar */
+    .draft-actions {
+      padding: 12px 16px;
+      border-top: 1px solid rgba(148, 163, 184, 0.1);
+      background: rgba(14, 21, 34, 0.44);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .regen-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1 1 250px;
+      min-width: 0;
+    }
+
+    .instruction-input {
+      flex: 1 1 auto;
+      min-width: 140px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 8px;
+      background: var(--bg-inset);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      color: var(--text-primary);
+      font-size: 12.5px;
+      transition: border-color 160ms var(--ease-out);
+    }
+
+    .instruction-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .instruction-input:focus {
+      border-color: var(--cyan);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 0 14px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 120ms var(--ease-out);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn-approve {
+      background: var(--emerald);
+      color: #04130D;
+      box-shadow: 0 6px 18px -8px rgba(16, 185, 129, 0.65);
+    }
+
+    .btn-approve:hover:not(:disabled) {
+      background: #34D399;
+    }
+
+    .btn-secondary {
+      background: rgba(56, 189, 248, 0.13);
+      color: #BAE6FD;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: rgba(56, 189, 248, 0.22);
+      color: #F0F9FF;
+    }
+
+    .btn-ghost-danger {
+      background: rgba(239, 68, 68, 0.08);
+      color: #FCA5A5;
+      border: 1px solid rgba(239, 68, 68, 0.24);
+    }
+
+    .btn-ghost-danger:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.18);
+      color: #FEE2E2;
+      border-color: rgba(239, 68, 68, 0.44);
+    }
+
+    .btn-sm {
+      min-height: 32px;
+      padding: 0 11px;
+      font-size: 12px;
+    }
+
+    .btn-amber-outline {
+      background: var(--amber-dim);
+      color: #FDE68A;
+      border: 1px solid var(--amber-border);
+    }
+
+    .btn-amber-outline:hover:not(:disabled) {
+      background: rgba(245, 158, 11, 0.24);
+    }
+
+    .btn-neutral {
+      background: rgba(148, 163, 184, 0.1);
+      color: var(--text-secondary);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+
+    .btn-neutral:hover:not(:disabled) {
+      background: rgba(148, 163, 184, 0.18);
+      color: var(--text-primary);
+    }
+
+    /* ==================== SAFETY RADAR (HANDOFFS) ==================== */
+    .radar-body {
+      padding: 14px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .handoff-card {
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid var(--coral-border);
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.11), rgba(10, 15, 25, 0.88));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .handoff-card.is-resolved {
+      border-color: var(--border-hairline);
+      background: rgba(10, 15, 25, 0.65);
+      opacity: 0.78;
+    }
+
+    .handoff-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .handoff-who {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .layer-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(239, 68, 68, 0.22);
+      color: #FCA5A5;
+      border: 1px solid rgba(239, 68, 68, 0.44);
+    }
+
+    .handoff-card.is-resolved .layer-tag {
+      background: rgba(100, 116, 139, 0.2);
+      color: var(--text-secondary);
+      border-color: rgba(100, 116, 139, 0.3);
+    }
+
+    .handoff-reason {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #FECACA;
+      word-break: break-word;
+    }
+
+    .handoff-card.is-resolved .handoff-reason {
+      color: var(--text-secondary);
+    }
+
+    .handoff-snippet {
+      padding: 9px 11px;
+      border-radius: 7px;
+      background: rgba(7, 11, 18, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      font-size: 12.5px;
+      color: #CBD5E1;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .handoff-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .btn-resolve {
+      width: 100%;
+      background: rgba(239, 68, 68, 0.18);
+      color: #FEE2E2;
+      border: 1px solid rgba(239, 68, 68, 0.46);
+    }
+
+    .btn-resolve:hover:not(:disabled) {
+      background: var(--coral);
+      color: #FFFFFF;
+    }
+
+    /* ==================== CONTACTS WHITELIST MATRIX ==================== */
+    .contacts-body {
+      padding: 12px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .contact-row {
+      padding: 13px 14px;
+      border-radius: 10px;
+      background: rgba(10, 16, 28, 0.78);
+      border: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 160ms var(--ease-out);
+    }
+
+    .contact-row.is-paused {
+      border-color: var(--coral-border);
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.08), rgba(10, 16, 28, 0.86));
+    }
+
+    .contact-row.is-disabled {
+      opacity: 0.62;
+    }
+
+    .contact-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .contact-name-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .contact-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: #F8FAFC;
+    }
+
+    .contact-submeta {
+      margin-top: 2px;
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .contact-status-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .contact-pause-reason {
+      font-size: 12px;
+      color: #FCA5A5;
+      padding: 6px 9px;
+      border-radius: 6px;
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.24);
+      word-break: break-word;
+    }
+
+    /* Quota SVG Row */
+    .quota-block {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .quota-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .quota-svg {
+      display: block;
+      width: 100%;
+      height: 8px;
+    }
+
+    .contact-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 8px;
+      border-top: 1px solid rgba(148, 163, 184, 0.09);
+    }
+
+    .lock-readout {
+      font-size: 11.5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .contact-btn-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    /* ==================== EMPTY & LOADING STATES ==================== */
+    .empty-state {
+      padding: 28px 18px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-secondary);
+    }
+
+    .empty-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: rgba(148, 163, 184, 0.08);
+      border: 1px solid var(--border-hairline);
+      display: grid;
+      place-items: center;
+      color: var(--emerald);
+    }
+
+    .empty-title {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .empty-desc {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-muted);
+      max-width: 340px;
+    }
+
+    .skeleton-line {
+      height: 14px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, rgba(148, 163, 184, 0.08), rgba(148, 163, 184, 0.16), rgba(148, 163, 184, 0.08));
+      background-size: 200% 100%;
+      animation: shimmer 1.4s ease-in-out infinite;
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* ==================== TOAST STACK ==================== */
+    .toast-stack {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: min(360px, calc(100vw - 32px));
+      pointer-events: none;
+    }
+
+    .toast-item {
+      pointer-events: auto;
+      position: relative;
+      overflow: hidden;
+      padding: 12px 14px 14px;
+      border-radius: 11px;
+      background: rgba(12, 19, 32, 0.94);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--inner-highlight), 0 18px 36px -14px rgba(0, 0, 0, 0.85);
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      animation: toastEnter 220ms var(--ease-out);
+    }
+
+    .toast-item[data-tone="success"] { border-color: var(--emerald-border); }
+    .toast-item[data-tone="warning"] { border-color: var(--amber-border); }
+    .toast-item[data-tone="error"] { border-color: var(--coral-border); }
+    .toast-item[data-tone="info"] { border-color: var(--cyan-border); }
+
+    .toast-icon {
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .toast-item[data-tone="success"] .toast-icon { color: var(--emerald); }
+    .toast-item[data-tone="warning"] .toast-icon { color: var(--amber); }
+    .toast-item[data-tone="error"] .toast-icon { color: var(--coral); }
+    .toast-item[data-tone="info"] .toast-icon { color: var(--cyan); }
+
+    .toast-content {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .toast-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #F8FAFC;
+      line-height: 1.35;
+    }
+
+    .toast-msg {
+      margin-top: 2px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      word-break: break-word;
+    }
+
+    .toast-close {
+      color: var(--text-muted);
+      padding: 2px;
+      border-radius: 5px;
+      flex-shrink: 0;
+    }
+
+    .toast-close:hover {
+      color: var(--text-primary);
+    }
+
+    .toast-progress {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2.5px;
+      background: var(--cyan);
+      transform-origin: left center;
+      animation: toastDrain 3200ms linear forwards;
+    }
+
+    .toast-item[data-tone="success"] .toast-progress { background: var(--emerald); }
+    .toast-item[data-tone="warning"] .toast-progress { background: var(--amber); }
+    .toast-item[data-tone="error"] .toast-progress { background: var(--coral); }
+
+    @keyframes toastEnter {
+      from { opacity: 0; transform: translateY(10px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @keyframes toastDrain {
+      from { transform: scaleX(1); }
+      to { transform: scaleX(0); }
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+    @media (max-width: 1120px) {
+      .telemetry-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .console-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    @media (max-width: 780px) {
+      .command-dock {
+        position: static;
+      }
+      .command-dock-inner {
+        padding: 12px 16px;
+      }
+      .workspace {
+        padding: 16px 14px 36px;
+      }
+      .telemetry-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .draft-workspace {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .dock-controls {
+        width: 100%;
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+        gap: 8px;
+      }
+      .switch-shell {
+        grid-column: 1 / -1;
+        width: 100%;
+        justify-content: space-between;
+      }
+      .estop-wrapper {
+        width: 100%;
+      }
+      .estop-btn,
+      .refresh-btn {
+        width: 100%;
+        justify-content: center;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .live-pulse-ring,
+      .scan-sweep-beam.is-sweeping,
+      .refresh-btn.is-spinning svg,
+      .skeleton-line {
+        animation: none !important;
+      }
+    }
+  </style>
 </head>
 <body>
-<header>
-  <div class="brand">
-    <h1>WeChat Twin Copilot 控制台</h1>
-    <span id="mode-pill" class="pill info">mode=copilot</span>
-    <span id="lock-pill" class="pill">草稿审核模式</span>
-  </div>
-  <div class="controls">
-    <span id="sync-note" class="meta">仅本地回环 127.0.0.1</span>
-    <button id="autoreply-btn" type="button">自动回话: 已关闭</button>
-    <button id="idleguard-btn" type="button">键鼠8s保护: 开启</button>
-    <button id="refresh-btn" type="button">立即刷新</button>
-    <button id="estop-btn" type="button" class="danger">全局急停: 关闭</button>
-  </div>
-</header>
-
-<main>
-  <section class="health-strip" id="health-strip"></section>
-
-  <div>
-    <section class="section">
-      <div class="section-head">
-        <h2>待审核回复草稿 <span id="draft-count" class="pill">0</span></h2>
-        <select id="draft-filter" style="background:#0b1220;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:5px 8px;font-size:12px;">
-          <option value="draft">仅待审核 (draft)</option>
-          <option value="all">全部记录</option>
-        </select>
-      </div>
-      <div id="drafts-list"></div>
-    </section>
-  </div>
-
-  <div>
-    <section class="section">
-      <div class="section-head">
-        <h2>人工接管队列 <span id="handoff-count" class="pill warn">0</span></h2>
-      </div>
-      <div id="handoffs-list"></div>
-    </section>
-
-    <section class="section">
-      <div class="section-head">
-        <h2>白名单与双锁状态</h2>
-      </div>
-      <div id="contacts-list"></div>
-    </section>
-  </div>
-</main>
-
-<div id="toast"></div>
-
-<script>
-const state = {
-  data: null,
-  draftEdits: {},
-  instrEdits: {},
-  editingId: null,
-  timer: null,
-};
-
-function esc(val) {
-  return String(val ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function fmtTime(ts) {
-  if (!ts || Number(ts) <= 0) return "从未";
-  const d = new Date(Number(ts) * 1000);
-  return d.toLocaleTimeString("zh-CN", { hour12: false });
-}
-
-function showToast(msg, isErr = false) {
-  const el = document.getElementById("toast");
-  el.textContent = msg;
-  el.style.borderColor = isErr ? "#ef4444" : "#10b981";
-  el.style.display = "block";
-  clearTimeout(el._t);
-  el._t = setTimeout(() => { el.style.display = "none"; }, 3200);
-}
-
-async function api(url, method = "GET", body = null) {
-  const opts = { method, headers: {} };
-  if (body !== null) {
-    opts.headers["Content-Type"] = "application/json";
-    opts.body = JSON.stringify(body);
-  }
-  const resp = await fetch(url, opts);
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok) {
-    throw new Error(data.error || ("HTTP " + resp.status));
-  }
-  return data;
-}
-
-function renderHealth(health) {
-  const modePill = document.getElementById("mode-pill");
-  modePill.textContent = "mode=" + (health.mode || "copilot");
-
-  const lockPill = document.getElementById("lock-pill");
-  const autoBtn = document.getElementById("autoreply-btn");
-  if (health.auto_reply_enabled) {
-    lockPill.textContent = "自动回话=已开启(免审批)";
-    lockPill.className = "pill warn";
-    autoBtn.textContent = "自动回话(免审批): 已开启";
-    autoBtn.className = "primary";
-  } else {
-    lockPill.textContent = health.emergency_stop ? "全局急停=仅草稿" : "模式=草稿人工审核";
-    lockPill.className = "pill ok";
-    autoBtn.textContent = "自动回话(免审批): 已关闭";
-    autoBtn.className = "";
-  }
-
-  const idleBtn = document.getElementById("idleguard-btn");
-  const idleEnabled = health.idle_guard_enabled !== false;
-  if (idleEnabled) {
-    idleBtn.textContent = `键鼠${health.configured_idle_guard_seconds || health.idle_guard_seconds || 8}s保护: 开启`;
-    idleBtn.className = "warn";
-  } else {
-    idleBtn.textContent = "键鼠8s保护: 已关闭(实时响应)";
-    idleBtn.className = "";
-  }
-
-  const estopBtn = document.getElementById("estop-btn");
-  if (health.emergency_stop) {
-    estopBtn.textContent = "全局急停: 已激活 (点击恢复)";
-    estopBtn.classList.add("active");
-  } else {
-    estopBtn.textContent = "全局急停: 关闭";
-    estopBtn.classList.remove("active");
-  }
-
-  const rectText = health.window_rect
-    ? `${health.window_rect.width}x${health.window_rect.height}`
-    : "未定位";
-  const winBadge = health.window_ok
-    ? `<span class="pill ok">可用</span>`
-    : `<span class="pill danger">${esc(health.window_status_reason || "异常")}</span>`;
-  const idleText = !idleEnabled
-    ? `<span class="pill ok">已关闭 (实时无等待)</span>`
-    : (health.user_idle_seconds === null || health.user_idle_seconds === undefined
-      ? "空闲 (未知/非桌面)"
-      : `${health.user_idle_seconds}s / ${health.idle_guard_seconds}s ${health.user_is_idle ? "(空闲)" : "(键鼠活跃)"}`);
-
-  document.getElementById("health-strip").innerHTML = `
-    <div class="stat-card">
-      <div class="stat-label">微信窗口 HWND / 尺寸</div>
-      <div class="stat-val">${health.hwnd || 0} · ${rectText}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">窗口可见与遮挡</div>
-      <div class="stat-val">${winBadge}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">用户键鼠空闲保护</div>
-      <div class="stat-val">${idleEnabled ? esc(idleText) : idleText}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">最近扫描时间</div>
-      <div class="stat-val">${esc(fmtTime(health.last_scan_time))}</div>
-    </div>
-  `;
-}
-
-function renderDrafts(drafts) {
-  const filter = document.getElementById("draft-filter").value;
-  const pendingCount = drafts.filter(d => d.status === "draft").length;
-  document.getElementById("draft-count").textContent = String(pendingCount);
-
-  const visible = filter === "draft" ? drafts.filter(d => d.status === "draft") : drafts;
-  const container = document.getElementById("drafts-list");
-  if (!visible.length) {
-    container.innerHTML = `<div class="empty">暂无${filter === "draft" ? "待审核" : ""}草稿</div>`;
-    return;
-  }
-
-  container.innerHTML = visible.map(d => {
-    const id = d.id;
-    const isPending = d.status === "draft";
-    const initialLines = (d.replies && d.replies.length ? d.replies : (d.edited_replies || [])).join("\n");
-    const editText = Object.prototype.hasOwnProperty.call(state.draftEdits, id)
-      ? state.draftEdits[id]
-      : initialLines;
-    const instrText = state.instrEdits[id] || "";
-    const statusClass = d.status === "approved" || d.status === "auto_sent"
-      ? "ok"
-      : (d.status === "discarded" || d.status === "regenerated" ? "warn" : "info");
-    const memeHtml = d.meme_tag
-      ? `<div class="meme-preview"><img src="/api/meme?tag=${encodeURIComponent(d.meme_tag)}" alt="${esc(d.meme_tag)}" onerror="this.style.display='none'" /><div><div class="meta">附带表情包标签</div><strong>${esc(d.meme_tag)}</strong></div></div>`
-      : "";
-
-    return `
-      <div class="card" data-draft-id="${id}">
-        <div class="card-top">
-          <div>
-            <span class="contact-name">${esc(d.contact)}</span>
-            <span class="meta"> · #${id} · ${esc(fmtTime(d.created_at))}</span>
-          </div>
-          <span class="pill ${statusClass}">${esc(d.status)}</span>
+  <!-- ==================== TOP COMMAND DOCK ==================== -->
+  <header class="command-dock" role="banner">
+    <div class="command-dock-inner">
+      <div class="brand-cluster">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" stroke-opacity="0.35"></circle>
+            <path d="M12 3v3M12 18v3M3 12h3M18 12h3"></path>
+            <circle cx="12" cy="12" r="3" fill="#10B981" fill-opacity="0.28"></circle>
+          </svg>
         </div>
-        <div class="incoming-box">${esc(d.incoming_text)}</div>
-        <div class="reason-line">理由: ${esc(d.reason || "无")} ${d.user_instruction ? `｜ 指引: ${esc(d.user_instruction)}` : ""}</div>
-        <textarea class="reply-editor" data-id="${id}" ${isPending ? "" : "readonly"}>${esc(editText)}</textarea>
-        <div class="hint">每行作为一条独立微信气泡发送；修改后批准将自动脱敏写入该联系人的 style_feedback</div>
-        ${memeHtml}
-        ${isPending ? `
-          <div class="action-row">
-            <button type="button" class="primary" onclick="approveDraft(${id})">批准并发送</button>
-            <input type="text" class="instr-input" data-instr-id="${id}" value="${esc(instrText)}" placeholder="重生成指引（如：语气更随意、简短点）" />
-            <button type="button" class="warn" onclick="regenDraft(${id})">重新生成</button>
-            <button type="button" class="danger" onclick="discardDraft(${id})">丢弃</button>
+        <div class="brand-title-group">
+          <div class="brand-row">
+            <h1 class="brand-name">WeChat Twin Copilot</h1>
+            <span class="mode-capsule mono" id="dock-mode">mode=copilot</span>
           </div>
-        ` : ""}
-      </div>
-    `;
-  }).join("");
-
-  container.querySelectorAll("textarea.reply-editor").forEach(el => {
-    const id = Number(el.dataset.id);
-    el.addEventListener("focus", () => { state.editingId = id; });
-    el.addEventListener("blur", () => { if (state.editingId === id) state.editingId = null; });
-    el.addEventListener("input", () => { state.draftEdits[id] = el.value; });
-  });
-  container.querySelectorAll("input.instr-input").forEach(el => {
-    const id = Number(el.dataset.instrId);
-    el.addEventListener("focus", () => { state.editingId = id; });
-    el.addEventListener("blur", () => { if (state.editingId === id) state.editingId = null; });
-    el.addEventListener("input", () => { state.instrEdits[id] = el.value; });
-  });
-}
-
-function renderHandoffs(handoffs) {
-  const pending = handoffs.filter(h => h.status === "pending");
-  document.getElementById("handoff-count").textContent = String(pending.length);
-  const container = document.getElementById("handoffs-list");
-  if (!pending.length) {
-    container.innerHTML = `<div class="empty">暂无待人工接管事件</div>`;
-    return;
-  }
-  container.innerHTML = pending.map(h => `
-    <div class="card">
-      <div class="card-top">
-        <span class="contact-name">${esc(h.contact)}</span>
-        <span class="pill danger">${esc(h.layer)} · ${esc(fmtTime(h.created_at))}</span>
-      </div>
-      <div class="reason-line">${esc(h.reason)}</div>
-      <div class="incoming-box">${esc(h.snippet)}</div>
-      <div class="action-row">
-        <button type="button" class="primary" onclick="resolveHandoff(${h.id})">解除暂停并标记已处理</button>
-      </div>
-    </div>
-  `).join("");
-}
-
-function renderContacts(contacts) {
-  const list = Object.values(contacts || {});
-  const container = document.getElementById("contacts-list");
-  if (!list.length) {
-    container.innerHTML = `<div class="empty">暂无配置联系人</div>`;
-    return;
-  }
-  container.innerHTML = list.map(c => {
-    const pausePill = c.status === "paused"
-      ? `<span class="pill danger">已暂停</span>`
-      : `<span class="pill ok">活跃</span>`;
-    const autoPill = c.can_auto_send
-      ? `<span class="pill warn">双锁自动发</span>`
-      : `<span class="pill">草稿审核</span>`;
-    return `
-      <div class="card">
-        <div class="card-top">
-          <div>
-            <span class="contact-name">${esc(c.name)}</span>
-            <span class="meta"> (${esc(c.relationship || "好友")})</span>
+          <div class="master-status-line">
+            <span class="live-pulse" id="dock-pulse" data-tone="emerald" aria-hidden="true">
+              <span class="live-pulse-core"></span>
+              <span class="live-pulse-ring"></span>
+            </span>
+            <span id="dock-status-text">正在连接本地遥测通道…</span>
           </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">${pausePill}${autoPill}</div>
-        </div>
-        <div class="meta">启用=${c.enabled} · contact.auto_send=${c.auto_send} · 本小时=${c.replies_last_hour}/${c.max_replies_per_hour}</div>
-        ${c.reason ? `<div class="reason-line">原因: ${esc(c.reason)}</div>` : ""}
-        <div class="action-row">
-          ${c.enabled ? `
-            <button type="button" class="toggle-autosend-btn ${c.auto_send ? "warn" : "primary"}" data-contact="${esc(c.name)}" data-next="${!c.auto_send}">${c.auto_send ? "关闭免审批(改草稿)" : "开启免审批自动回"}</button>
-          ` : ""}
-          ${c.status === "paused" ? `
-            <button type="button" class="unpause-btn" data-contact="${esc(c.name)}">解除暂停</button>
-          ` : ""}
         </div>
       </div>
-    `;
-  }).join("");
 
-  container.querySelectorAll("button.toggle-autosend-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      toggleContactAutoSend(btn.dataset.contact || "", btn.dataset.next === "true");
-    });
-  });
-  container.querySelectorAll("button.unpause-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      unpauseContact(btn.dataset.contact || "");
-    });
-  });
-}
+      <div class="dock-controls" role="toolbar" aria-label="全局控制开关">
+        <button
+          type="button"
+          class="switch-shell auto-reply-btn"
+          id="btn-auto-reply"
+          aria-pressed="false"
+          aria-label="切换自动回话免审批开关"
+        >
+          <span class="switch-meta">
+            <span class="switch-label">自动回话(免审批)</span>
+            <span class="switch-sub" id="auto-reply-hint">人工审草稿后发送</span>
+          </span>
+          <span class="segmented-pill" aria-hidden="true">
+            <span class="seg-opt" data-state="off">关</span>
+            <span class="seg-opt" data-state="on">开</span>
+          </span>
+        </button>
 
-async function loadState(force = false) {
-  if (!force && state.editingId !== null) return;
-  try {
-    const data = await api("/api/state");
-    state.data = data;
-    renderHealth(data.health);
-    renderDrafts(data.drafts || []);
-    renderHandoffs(data.handoffs || []);
-    renderContacts(data.contacts || {});
-  } catch (err) {
-    showToast("刷新失败: " + err.message, true);
-  }
-}
+        <button
+          type="button"
+          class="switch-shell idle-guard-btn"
+          id="btn-idle-guard"
+          aria-pressed="false"
+          aria-label="切换键鼠8秒保护开关"
+        >
+          <span class="switch-meta">
+            <span class="switch-label" id="idle-guard-title">键鼠8s保护</span>
+            <span class="switch-sub" id="idle-guard-sub">实时响应无等待</span>
+          </span>
+          <span class="led-chip" id="idle-guard-led">
+            <span class="led-dot" aria-hidden="true"></span>
+            <span id="idle-guard-led-text">实时</span>
+          </span>
+        </button>
 
-async function approveDraft(id) {
-  const rawText = Object.prototype.hasOwnProperty.call(state.draftEdits, id)
-    ? state.draftEdits[id]
-    : (document.querySelector(`textarea[data-id="${id}"]`)?.value || "");
-  const replies = rawText.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  try {
-    const res = await api(`/api/drafts/${id}/approve`, "POST", { replies });
-    delete state.draftEdits[id];
-    state.editingId = null;
-    showToast(res.interrupted ? "分段发送途中对方插话，已记录已发句子并重入防抖队列" : "已批准并完成发送");
-    await loadState(true);
-  } catch (err) {
-    showToast("发送未完成: " + err.message, true);
-    await loadState(true);
-  }
-}
+        <div class="estop-wrapper" id="estop-wrapper">
+          <button
+            type="button"
+            class="estop-btn"
+            id="btn-emergency-stop"
+            aria-pressed="false"
+            aria-label="全局急停安全拉闸"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"></polygon>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <span id="estop-label">全局急停</span>
+          </button>
+        </div>
 
-async function regenDraft(id) {
-  const instr = state.instrEdits[id] ?? (document.querySelector(`input[data-instr-id="${id}"]`)?.value || "");
-  try {
-    await api(`/api/drafts/${id}/regenerate`, "POST", { instruction: instr });
-    delete state.draftEdits[id];
-    delete state.instrEdits[id];
-    state.editingId = null;
-    showToast("已按指引重新生成草稿");
-    await loadState(true);
-  } catch (err) {
-    showToast("重新生成失败: " + err.message, true);
-  }
-}
+        <button
+          type="button"
+          class="refresh-btn"
+          id="btn-manual-refresh"
+          aria-label="手动刷新遥测状态"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+            <polyline points="21 3 21 9 15 9"></polyline>
+          </svg>
+          <span>刷新</span>
+        </button>
+      </div>
+    </div>
+  </header>
 
-async function discardDraft(id) {
-  try {
-    await api(`/api/drafts/${id}/discard`, "POST", {});
-    delete state.draftEdits[id];
-    state.editingId = null;
-    showToast("已丢弃草稿 #" + id);
-    await loadState(true);
-  } catch (err) {
-    showToast("丢弃失败: " + err.message, true);
-  }
-}
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <main class="workspace">
+    <!-- Conditional Alert Strip -->
+    <section class="alert-strip" id="alert-strip" role="alert" aria-live="assertive">
+      <div class="alert-strip-left">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FCA5A5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+          <line x1="12" y1="9" x2="12" y2="13"></line>
+          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+        </svg>
+        <span class="alert-strip-text" id="alert-strip-text"></span>
+      </div>
+      <button type="button" class="btn btn-sm btn-ghost-danger" id="alert-strip-action" style="display:none;">解除急停</button>
+    </section>
 
-async function resolveHandoff(id) {
-  try {
-    await api(`/api/handoffs/${id}/resolve`, "POST", { unpause: true });
-    showToast("已解除暂停并标记人工接管完成");
-    await loadState(true);
-  } catch (err) {
-    showToast("处理失败: " + err.message, true);
-  }
-}
+    <!-- Top 4-Card Telemetry Bento -->
+    <section class="telemetry-grid" aria-label="系统遥测概览">
+      <!-- Card 1: HWND & Dimensions -->
+      <article class="bento-card tele-card" id="tele-card-hwnd">
+        <svg class="card-reticle tl" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M0 8V0h8" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+        <svg class="card-reticle tr" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M0 0h8v8" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+        <div class="tele-head">
+          <span class="tele-label">微信窗口句柄 · HWND</span>
+          <span class="tele-code mono" id="tele-hwnd-hex">0x000000</span>
+        </div>
+        <div class="tele-main">
+          <div class="tele-value mono" id="tele-hwnd-dec">—</div>
+          <svg width="34" height="24" viewBox="0 0 34 24" fill="none" aria-hidden="true">
+            <rect x="1" y="1" width="32" height="22" rx="3" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1.2"/>
+            <line x1="1" y1="6.5" x2="33" y2="6.5" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="1"/>
+            <circle cx="4.5" cy="3.8" r="1" fill="#10B981"/>
+            <circle cx="8" cy="3.8" r="1" fill="#F59E0B"/>
+          </svg>
+        </div>
+        <div class="tele-foot">
+          <span class="mono" id="tele-rect-size">— × — px</span>
+          <span class="mono" id="tele-rect-pos">(0, 0)</span>
+        </div>
+      </article>
 
-async function unpauseContact(contactName) {
-  try {
-    await api(`/api/contacts/${encodeURIComponent(contactName)}/unpause`, "POST", {});
-    showToast("已恢复联系人");
-    await loadState(true);
-  } catch (err) {
-    showToast("恢复失败: " + err.message, true);
-  }
-}
+      <!-- Card 2: Window Visibility & Occlusion -->
+      <article class="bento-card tele-card" id="tele-card-window">
+        <svg class="card-reticle tl" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M0 8V0h8" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+        <svg class="card-reticle tr" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M0 0h8v8" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+        <div class="tele-head">
+          <span class="tele-label">窗口可见与遮挡探测</span>
+          <span class="tele-code mono" id="tele-window-code">OPTIC</span>
+        </div>
+        <div class="tele-main">
+          <div class="tele-value" id="tele-window-status">检测中…</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <div class="tele-bar-track" aria-hidden="true">
+            <div class="tele-bar-fill" id="tele-window-bar" style="transform:scaleX(1);"></div>
+          </div>
+          <div class="tele-foot">
+            <span id="tele-window-reason" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">等待窗口句柄信号</span>
+          </div>
+        </div>
+      </article>
 
-async function toggleContactAutoSend(contactName, nextVal) {
-  try {
-    const res = await api(`/api/contacts/${encodeURIComponent(contactName)}/auto-send`, "POST", { auto_send: nextVal });
-    showToast(`${contactName}: ${res.auto_send ? "已开启免审批自动回" : "已切回草稿审核"}`);
-    await loadState(true);
-  } catch (err) {
-    showToast("切换失败: " + err.message, true);
-  }
-}
+      <!-- Card 3: Keyboard & Mouse Idle Guard -->
+      <article class="bento-card tele-card" id="tele-card-idle">
+        <svg class="card-reticle tl" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M0 8V0h8" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+        <svg class="card-reticle tr" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M0 0h8v8" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+        <div class="tele-head">
+          <span class="tele-label">键鼠空闲保护读数</span>
+          <span class="tele-code mono" id="tele-idle-threshold">实时无等待</span>
+        </div>
+        <div class="tele-main">
+          <div class="tele-value mono" id="tele-idle-seconds">—<span class="tele-unit">s</span></div>
+          <span id="tele-idle-chip" class="status-text-emerald" style="font-size:12px;">实时无等待</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <div class="tele-bar-track" aria-hidden="true">
+            <div class="tele-bar-fill is-cyan" id="tele-idle-bar" style="transform:scaleX(1);"></div>
+          </div>
+          <div class="tele-foot">
+            <span id="tele-idle-detail">已关闭保护 · 键鼠操作不阻塞</span>
+          </div>
+        </div>
+      </article>
 
-document.getElementById("autoreply-btn").addEventListener("click", async () => {
-  const currentlyOn = Boolean(state.data?.health?.auto_reply_enabled);
-  try {
-    const res = await api("/api/auto-reply", "POST", { enabled: !currentlyOn });
-    showToast(res.auto_reply_enabled ? "已开启自动回话模式：白名单好友将免审批自动回复（仍保留敏感拦截）" : "已切回草稿人工审核模式");
-    await loadState(true);
-  } catch (err) {
-    showToast("自动回话切换失败: " + err.message, true);
-  }
-});
-document.getElementById("idleguard-btn").addEventListener("click", async () => {
-  const currentlyEnabled = state.data?.health?.idle_guard_enabled !== false;
-  try {
-    const res = await api("/api/idle-guard", "POST", { enabled: !currentlyEnabled });
-    showToast(res.idle_guard_enabled ? `已开启键鼠 ${res.idle_guard_seconds}s 空闲保护` : "已关闭键鼠 8s 空闲保护：操作期间也会实时回复");
-    await loadState(true);
-  } catch (err) {
-    showToast("空闲保护切换失败: " + err.message, true);
-  }
-});
-document.getElementById("refresh-btn").addEventListener("click", () => loadState(true));
-document.getElementById("draft-filter").addEventListener("change", () => {
-  if (state.data) renderDrafts(state.data.drafts || []);
-});
-document.getElementById("estop-btn").addEventListener("click", async () => {
-  const currentlyStopped = Boolean(state.data?.health?.emergency_stop);
-  try {
-    const res = await api("/api/emergency-stop", "POST", { stopped: !currentlyStopped });
-    showToast(res.emergency_stop ? "全局急停已激活：所有联系人降级为草稿审核" : "已恢复正常策略");
-    await loadState(true);
-  } catch (err) {
-    showToast("急停切换失败: " + err.message, true);
-  }
-});
+      <!-- Card 4: Last Scan Time -->
+      <article class="bento-card tele-card" id="tele-card-scan">
+        <svg class="card-reticle tl" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M0 8V0h8" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+        <svg class="card-reticle tr" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M0 0h8v8" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+        <div class="tele-head">
+          <span class="tele-label">最近扫描时间</span>
+          <span class="tele-code mono">2.5s 轮询</span>
+        </div>
+        <div class="tele-main">
+          <div class="tele-value mono" id="tele-scan-clock">--:--:--</div>
+          <span class="mono status-text-cyan" id="tele-scan-ago" style="font-size:12px;">等待首帧</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <div class="scan-sweep-track" aria-hidden="true">
+            <div class="scan-sweep-beam" id="tele-scan-beam"></div>
+          </div>
+          <div class="tele-foot">
+            <span id="tele-defer-note" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">扫描调度正常</span>
+          </div>
+        </div>
+      </article>
+    </section>
 
-loadState(true);
-state.timer = setInterval(() => loadState(false), 2500);
-</script>
+    <!-- Main Dual-Column Console -->
+    <div class="console-grid">
+      <!-- Left Column: Draft Approval & Conversation Stream -->
+      <section class="console-col" aria-label="草稿审批与对话流">
+        <div class="bento-card">
+          <svg class="card-reticle tl" width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M0 9V0h9" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+          <svg class="card-reticle tr" width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M0 0h9v9" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <h2 class="panel-title">审批与对话流</h2>
+              <span class="panel-count mono" id="drafts-summary">0 待审核</span>
+              <span class="edit-lock-indicator" id="edit-lock-badge">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+                <span>编辑中 · 已锁定防覆盖</span>
+              </span>
+            </div>
+            <div class="filter-tabs" role="group" aria-label="草稿筛选">
+              <button type="button" class="filter-tab" id="filter-draft-pending" data-action="set-draft-filter" data-filter="pending" aria-pressed="true">仅待审核</button>
+              <button type="button" class="filter-tab" id="filter-draft-all" data-action="set-draft-filter" data-filter="all" aria-pressed="false">全部记录</button>
+            </div>
+          </div>
+
+          <div class="drafts-body" id="drafts-list" data-testid="drafts-list">
+            <div class="empty-state">
+              <div class="skeleton-line" style="width:60%;"></div>
+              <div class="skeleton-line" style="width:42%;"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Safety Radar + Contacts Whitelist Matrix -->
+      <aside class="console-col" aria-label="安全雷达与白名单矩阵">
+        <!-- Safety Radar: Handoff Circuit Breakers -->
+        <section class="bento-card" aria-label="人工接管熔断队列">
+          <svg class="card-reticle tl" width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M0 9V0h9" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+          <svg class="card-reticle tr" width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M0 0h9v9" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+              <h2 class="panel-title">安全雷达 · 人工接管</h2>
+              <span class="panel-count mono" id="handoffs-summary">0 待处理</span>
+            </div>
+            <div class="filter-tabs" role="group" aria-label="接管记录筛选">
+              <button type="button" class="filter-tab" id="filter-handoff-pending" data-action="set-handoff-filter" data-filter="pending" aria-pressed="true">待处理</button>
+              <button type="button" class="filter-tab" id="filter-handoff-all" data-action="set-handoff-filter" data-filter="all" aria-pressed="false">全部</button>
+            </div>
+          </div>
+
+          <div class="radar-body" id="handoffs-list" data-testid="handoffs-list">
+            <div class="empty-state">
+              <div class="skeleton-line" style="width:70%;"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Whitelist Contacts Matrix -->
+        <section class="bento-card" aria-label="白名单好友矩阵">
+          <svg class="card-reticle tl" width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M0 9V0h9" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+          <svg class="card-reticle tr" width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M0 0h9v9" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+              <h2 class="panel-title">白名单好友矩阵</h2>
+            </div>
+            <span class="panel-count mono" id="contacts-summary">0 / 0 启用</span>
+          </div>
+
+          <div class="contacts-body" id="contacts-list" data-testid="contacts-list">
+            <div class="empty-state">
+              <div class="skeleton-line" style="width:76%;"></div>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Floating Toast Stack -->
+  <div class="toast-stack" id="toast-stack" role="region" aria-label="系统通知" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ==================== CONSTANTS & STATE ==================== */
+      const POLL_INTERVAL_MS = 2500;
+      const TOAST_DURATION_MS = 3200;
+
+      const draftEdits = new Map();
+      const instrEdits = new Map();
+      const pendingKeys = new Set();
+
+      const uiState = {
+        data: null,
+        connected: false,
+        lastError: '',
+        draftFilter: 'pending',
+        handoffFilter: 'pending',
+        focusedDraftId: null,
+        isComposing: false,
+        pendingDraftsRender: false,
+        pollTimer: null,
+        inFlightPoll: false,
+      };
+
+      /* ==================== DOM REFERENCES ==================== */
+      const el = {
+        dockMode: document.getElementById('dock-mode'),
+        dockPulse: document.getElementById('dock-pulse'),
+        dockStatusText: document.getElementById('dock-status-text'),
+        btnAutoReply: document.getElementById('btn-auto-reply'),
+        autoReplyHint: document.getElementById('auto-reply-hint'),
+        btnIdleGuard: document.getElementById('btn-idle-guard'),
+        idleGuardTitle: document.getElementById('idle-guard-title'),
+        idleGuardSub: document.getElementById('idle-guard-sub'),
+        idleGuardLedText: document.getElementById('idle-guard-led-text'),
+        estopWrapper: document.getElementById('estop-wrapper'),
+        btnEmergencyStop: document.getElementById('btn-emergency-stop'),
+        estopLabel: document.getElementById('estop-label'),
+        btnManualRefresh: document.getElementById('btn-manual-refresh'),
+
+        alertStrip: document.getElementById('alert-strip'),
+        alertStripText: document.getElementById('alert-strip-text'),
+        alertStripAction: document.getElementById('alert-strip-action'),
+
+        teleHwndHex: document.getElementById('tele-hwnd-hex'),
+        teleHwndDec: document.getElementById('tele-hwnd-dec'),
+        teleRectSize: document.getElementById('tele-rect-size'),
+        teleRectPos: document.getElementById('tele-rect-pos'),
+        teleCardWindow: document.getElementById('tele-card-window'),
+        teleWindowCode: document.getElementById('tele-window-code'),
+        teleWindowStatus: document.getElementById('tele-window-status'),
+        teleWindowBar: document.getElementById('tele-window-bar'),
+        teleWindowReason: document.getElementById('tele-window-reason'),
+        teleCardIdle: document.getElementById('tele-card-idle'),
+        teleIdleThreshold: document.getElementById('tele-idle-threshold'),
+        teleIdleSeconds: document.getElementById('tele-idle-seconds'),
+        teleIdleChip: document.getElementById('tele-idle-chip'),
+        teleIdleBar: document.getElementById('tele-idle-bar'),
+        teleIdleDetail: document.getElementById('tele-idle-detail'),
+        teleScanClock: document.getElementById('tele-scan-clock'),
+        teleScanAgo: document.getElementById('tele-scan-ago'),
+        teleScanBeam: document.getElementById('tele-scan-beam'),
+        teleDeferNote: document.getElementById('tele-defer-note'),
+
+        draftsSummary: document.getElementById('drafts-summary'),
+        editLockBadge: document.getElementById('edit-lock-badge'),
+        filterDraftPending: document.getElementById('filter-draft-pending'),
+        filterDraftAll: document.getElementById('filter-draft-all'),
+        draftsList: document.getElementById('drafts-list'),
+
+        handoffsSummary: document.getElementById('handoffs-summary'),
+        filterHandoffPending: document.getElementById('filter-handoff-pending'),
+        filterHandoffAll: document.getElementById('filter-handoff-all'),
+        handoffsList: document.getElementById('handoffs-list'),
+
+        contactsSummary: document.getElementById('contacts-summary'),
+        contactsList: document.getElementById('contacts-list'),
+
+        toastStack: document.getElementById('toast-stack'),
+      };
+
+      /* ==================== SECURITY & FORMAT HELPERS ==================== */
+      function escapeHtml(value) {
+        if (value === null || value === undefined) return '';
+        return String(value)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatClock(tsSeconds) {
+        if (!tsSeconds || !Number.isFinite(Number(tsSeconds))) return '--:--:--';
+        const d = new Date(Number(tsSeconds) * 1000);
+        if (Number.isNaN(d.getTime())) return '--:--:--';
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        const ss = String(d.getSeconds()).padStart(2, '0');
+        return hh + ':' + mm + ':' + ss;
+      }
+
+      function formatRelativeTime(tsSeconds) {
+        if (!tsSeconds || !Number.isFinite(Number(tsSeconds))) return '未知';
+        const diff = Math.max(0, Math.round(Date.now() / 1000 - Number(tsSeconds)));
+        if (diff <= 2) return '刚刚';
+        if (diff < 60) return diff + 's 前';
+        const mins = Math.floor(diff / 60);
+        if (mins < 60) return mins + ' 分钟前';
+        const hrs = Math.floor(mins / 60);
+        if (hrs < 24) return hrs + ' 小时前';
+        return Math.floor(hrs / 24) + ' 天前';
+      }
+
+      function formatHwndHex(hwnd) {
+        const num = Number(hwnd);
+        if (!Number.isFinite(num) || num <= 0) return '0x000000';
+        return '0x' + num.toString(16).toUpperCase().padStart(6, '0');
+      }
+
+      function statusLabel(status) {
+        switch (status) {
+          case 'draft': return '待审核';
+          case 'approved': return '已批准发送';
+          case 'auto_sent': return '免审自动直发';
+          case 'regenerated': return '已重新生成';
+          case 'discarded': return '已丢弃';
+          default: return String(status || '未知');
+        }
+      }
+
+      function voicePolicyLabel(policy) {
+        switch (policy) {
+          case 'ask_followup': return '语音追问';
+          case 'transcribe_then_draft': return '语音转写起草';
+          case 'handoff':
+          case 'handoff_only': return '语音直接转人工';
+          case 'ignore': return '忽略语音';
+          default: return policy ? String(policy) : '默认语音策略';
+        }
+      }
+
+      function getServerDraftText(draft) {
+        const arr = Array.isArray(draft.edited_replies) && draft.edited_replies.length > 0
+          ? draft.edited_replies
+          : (Array.isArray(draft.replies) ? draft.replies : []);
+        return arr.join('\n');
+      }
+
+      function splitBubbleLines(text) {
+        return String(text || '')
+          .replace(/\r\n/g, '\n')
+          .split('\n')
+          .map(function (line) { return line.trim(); })
+          .filter(Boolean);
+      }
+
+      function isDraftEditingActive() {
+        if (uiState.isComposing || uiState.focusedDraftId !== null) return true;
+        const active = document.activeElement;
+        if (!active) return false;
+        return Boolean(
+          active.matches &&
+          active.matches('textarea[data-role="draft-replies"], input[data-role="draft-instruction"]')
+        );
+      }
+
+      function updateEditLockBadge() {
+        const active = isDraftEditingActive();
+        el.editLockBadge.classList.toggle('is-visible', active);
+      }
+
+      /* ==================== TOAST SYSTEM ==================== */
+      function showToast(tone, title, message) {
+        const item = document.createElement('div');
+        item.className = 'toast-item';
+        item.dataset.tone = tone || 'info';
+
+        let iconSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>';
+        if (tone === 'success') {
+          iconSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>';
+        } else if (tone === 'warning') {
+          iconSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+        } else if (tone === 'error') {
+          iconSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>';
+        }
+
+        item.innerHTML =
+          '<span class="toast-icon" aria-hidden="true">' + iconSvg + '</span>' +
+          '<div class="toast-content">' +
+            '<div class="toast-title">' + escapeHtml(title) + '</div>' +
+            (message ? '<div class="toast-msg">' + escapeHtml(message) + '</div>' : '') +
+          '</div>' +
+          '<button type="button" class="toast-close" data-action="close-toast" aria-label="关闭通知">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
+          '</button>' +
+          '<div class="toast-progress" aria-hidden="true"></div>';
+
+        el.toastStack.appendChild(item);
+
+        const timer = window.setTimeout(function () {
+          if (item.parentNode) item.parentNode.removeChild(item);
+        }, TOAST_DURATION_MS);
+
+        item.dataset.timerId = String(timer);
+        while (el.toastStack.children.length > 4) {
+          const oldest = el.toastStack.firstElementChild;
+          if (oldest) oldest.remove();
+        }
+      }
+
+      /* ==================== API CLIENT ==================== */
+      async function apiPost(url, payload) {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload || {}),
+        });
+        let data = {};
+        try {
+          data = await res.json();
+        } catch (_err) {
+          data = {};
+        }
+        return { ok: res.ok, status: res.status, data: data };
+      }
+
+      /* ==================== RENDER: DOCK & TELEMETRY ==================== */
+      function triggerScanSweep() {
+        el.teleScanBeam.classList.remove('is-sweeping');
+        void el.teleScanBeam.offsetWidth;
+        el.teleScanBeam.classList.add('is-sweeping');
+      }
+
+      function renderDockAndTelemetry(state) {
+        const health = (state && state.health) || {};
+        const emergency = Boolean(state && (state.emergency_stop || health.emergency_stop));
+        const autoReply = Boolean(health.auto_reply_enabled);
+        const idleGuard = Boolean(health.idle_guard_enabled);
+        const configIdleSec = Number.isFinite(Number(health.configured_idle_guard_seconds))
+          ? Number(health.configured_idle_guard_seconds)
+          : 8.0;
+        const windowOk = Boolean(health.window_ok);
+        const mode = health.mode ? String(health.mode) : 'copilot';
+
+        document.body.classList.toggle('is-emergency-stop', emergency);
+
+        // Brand & Master Status
+        el.dockMode.textContent = 'mode=' + mode;
+
+        if (!uiState.connected) {
+          el.dockPulse.dataset.tone = 'red';
+          el.dockStatusText.textContent = '本地服务连接中断 · 正在重试';
+        } else if (emergency) {
+          el.dockPulse.dataset.tone = 'red';
+          el.dockStatusText.textContent = '全局急停已拉闸 · 全部发送通道已切断';
+        } else if (!windowOk) {
+          el.dockPulse.dataset.tone = 'red';
+          el.dockStatusText.textContent = '微信窗口异常或被遮挡';
+        } else if (autoReply) {
+          el.dockPulse.dataset.tone = 'amber';
+          el.dockStatusText.textContent = '自动回话已激活 · 满足双锁好友免审直发';
+        } else {
+          el.dockPulse.dataset.tone = 'emerald';
+          el.dockStatusText.textContent = '遥测在线 · 人工审批副驾驶模式';
+        }
+
+        // Auto-reply segmented switch
+        el.btnAutoReply.setAttribute('aria-pressed', autoReply ? 'true' : 'false');
+        el.btnAutoReply.disabled = pendingKeys.has('auto-reply');
+        el.autoReplyHint.textContent = autoReply
+          ? '免审直发已开启 · 无需审草稿'
+          : '人工审草稿后发送';
+
+        // Idle guard switch
+        const secLabel = Number.isInteger(configIdleSec) ? String(configIdleSec) : configIdleSec.toFixed(1);
+        el.idleGuardTitle.textContent = '键鼠' + secLabel + 's保护';
+        el.btnIdleGuard.setAttribute('aria-pressed', idleGuard ? 'true' : 'false');
+        el.btnIdleGuard.disabled = pendingKeys.has('idle-guard');
+        el.idleGuardSub.textContent = idleGuard
+          ? '需键鼠空闲满 ' + secLabel + 's 后操作'
+          : '已关闭 · 实时无等待响应';
+        el.idleGuardLedText.textContent = idleGuard ? '保护中' : '实时';
+
+        // Emergency stop button
+        el.estopWrapper.classList.toggle('is-active', emergency);
+        el.btnEmergencyStop.setAttribute('aria-pressed', emergency ? 'true' : 'false');
+        el.btnEmergencyStop.disabled = pendingKeys.has('emergency-stop');
+        el.estopLabel.textContent = emergency ? '已急停 · 点击恢复' : '全局急停';
+
+        // Conditional Alert Strip
+        if (emergency) {
+          el.alertStrip.dataset.tone = 'red';
+          el.alertStripText.textContent = '全局急停开关已触发：已冻结一切自动扫描与消息发送，请确认安全后手动解除。';
+          el.alertStripAction.style.display = 'inline-flex';
+          el.alertStrip.classList.add('is-visible');
+        } else if (!uiState.connected && uiState.lastError) {
+          el.alertStrip.dataset.tone = 'red';
+          el.alertStripText.textContent = '无法连接本地后端接口 (/api/state)：' + uiState.lastError;
+          el.alertStripAction.style.display = 'none';
+          el.alertStrip.classList.add('is-visible');
+        } else if (uiState.connected && !windowOk) {
+          el.alertStrip.dataset.tone = 'red';
+          el.alertStripText.textContent = '微信窗口探测告警：' + (health.window_status_reason || '未找到可见微信主窗口或窗口被其他程序遮挡');
+          el.alertStripAction.style.display = 'none';
+          el.alertStrip.classList.add('is-visible');
+        } else if (health.last_defer_reason) {
+          el.alertStrip.dataset.tone = 'amber';
+          el.alertStripText.textContent = '最近调度延后提示：' + health.last_defer_reason;
+          el.alertStripAction.style.display = 'none';
+          el.alertStrip.classList.add('is-visible');
+        } else {
+          el.alertStrip.classList.remove('is-visible');
+        }
+
+        // Card 1: HWND & Window Rect
+        const hwnd = Number(health.hwnd) || 0;
+        const rect = health.window_rect || {};
+        const w = Number(rect.width) || 0;
+        const h = Number(rect.height) || 0;
+        const left = Number(rect.left) || 0;
+        const top = Number(rect.top) || 0;
+        el.teleHwndHex.textContent = formatHwndHex(hwnd);
+        el.teleHwndDec.textContent = hwnd > 0 ? String(hwnd) : '未绑定';
+        el.teleRectSize.textContent = w + ' × ' + h + ' px';
+        el.teleRectPos.textContent = '(' + left + ', ' + top + ')';
+
+        // Card 2: Window Visibility & Occlusion
+        el.teleCardWindow.classList.toggle('is-danger', !windowOk);
+        el.teleWindowCode.textContent = windowOk ? 'CLEAR' : 'ALERT';
+        el.teleWindowStatus.textContent = windowOk ? '可见 · 无遮挡' : '异常 · 遮挡/失焦';
+        el.teleWindowStatus.className = 'tele-value ' + (windowOk ? 'status-text-emerald' : 'status-text-coral');
+        el.teleWindowBar.className = 'tele-bar-fill' + (windowOk ? '' : ' is-danger');
+        el.teleWindowReason.textContent = windowOk
+          ? '窗口置顶探测与图像捕获通道正常'
+          : (health.window_status_reason || '窗口不可见或被遮挡，已暂停自动操作');
+
+        // Card 3: Idle Guard Telemetry
+        const hasIdleVal =
+          health.user_idle_seconds !== null &&
+          health.user_idle_seconds !== undefined &&
+          Number.isFinite(Number(health.user_idle_seconds));
+        const idleSec = hasIdleVal ? Number(health.user_idle_seconds) : null;
+        const guardSec = Number.isFinite(Number(health.idle_guard_seconds))
+          ? Number(health.idle_guard_seconds)
+          : (idleGuard ? configIdleSec : 0);
+        const userIsIdle = Boolean(health.user_is_idle);
+
+        el.teleIdleSeconds.innerHTML = idleSec === null
+          ? '--<span class="tele-unit">s</span>'
+          : (escapeHtml(idleSec.toFixed(1)) + '<span class="tele-unit">s</span>');
+        if (!idleGuard) {
+          el.teleCardIdle.classList.remove('is-amber');
+          el.teleIdleThreshold.textContent = 'GUARD OFF';
+          el.teleIdleChip.textContent = '实时无等待';
+          el.teleIdleChip.className = 'status-text-emerald';
+          el.teleIdleBar.className = 'tele-bar-fill';
+          el.teleIdleBar.style.transform = 'scaleX(1)';
+          el.teleIdleDetail.textContent = '保护已关闭 · 审批后立即执行发送';
+        } else {
+          const target = guardSec > 0 ? guardSec : configIdleSec;
+          const ratio = idleSec === null
+            ? 1
+            : (target > 0 ? Math.min(1, Math.max(0.04, idleSec / target)) : 1);
+          const remaining = idleSec === null ? 0 : Math.max(0, target - idleSec);
+          el.teleCardIdle.classList.toggle('is-amber', !userIsIdle);
+          el.teleIdleThreshold.textContent = '阈值 ' + target.toFixed(1) + 's';
+          el.teleIdleChip.textContent = userIsIdle ? '已空闲就绪' : '等待 ' + remaining.toFixed(1) + 's';
+          el.teleIdleChip.className = userIsIdle ? 'status-text-cyan' : 'status-text-amber';
+          el.teleIdleBar.className = 'tele-bar-fill ' + (userIsIdle ? 'is-cyan' : 'is-amber');
+          el.teleIdleBar.style.transform = 'scaleX(' + ratio.toFixed(3) + ')';
+          el.teleIdleDetail.textContent = userIsIdle
+            ? '键鼠已空闲达标，允许自动键鼠操作'
+            : '检测到键鼠活动，自动等待安全窗口';
+        }
+
+        // Card 4: Last Scan Time
+        el.teleScanClock.textContent = formatClock(health.last_scan_time);
+        el.teleScanAgo.textContent = formatRelativeTime(health.last_scan_time);
+        el.teleDeferNote.textContent = health.last_defer_reason
+          ? '延后：' + health.last_defer_reason
+          : '轮询心跳稳定 · 通道无积压';
+      }
+
+      /* ==================== RENDER: DRAFTS STREAM ==================== */
+      function buildLineNumbersHtml(text) {
+        const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+        const count = Math.max(1, lines.length);
+        let html = '';
+        for (let i = 1; i <= count; i++) {
+          html += '<span class="line-gutter-num">' + String(i).padStart(2, '0') + '</span>';
+        }
+        return html;
+      }
+
+      function syncDraftCleanup(drafts) {
+        const activeDraftIds = new Set();
+        for (let i = 0; i < drafts.length; i++) {
+          if (drafts[i].status === 'draft') {
+            activeDraftIds.add(String(drafts[i].id));
+          }
+        }
+        draftEdits.forEach(function (_val, key) {
+          if (!activeDraftIds.has(key)) draftEdits.delete(key);
+        });
+        instrEdits.forEach(function (_val, key) {
+          if (!activeDraftIds.has(key)) instrEdits.delete(key);
+        });
+      }
+
+      function renderDrafts(state, force) {
+        const drafts = Array.isArray(state && state.drafts) ? state.drafts : [];
+        syncDraftCleanup(drafts);
+
+        const pendingDrafts = drafts.filter(function (d) { return d.status === 'draft'; });
+        el.draftsSummary.textContent = pendingDrafts.length + ' 待审核 / 共 ' + drafts.length + ' 条';
+
+        el.filterDraftPending.textContent = '仅待审核 (' + pendingDrafts.length + ')';
+        el.filterDraftAll.textContent = '全部记录 (' + drafts.length + ')';
+        el.filterDraftPending.setAttribute('aria-pressed', uiState.draftFilter === 'pending' ? 'true' : 'false');
+        el.filterDraftAll.setAttribute('aria-pressed', uiState.draftFilter === 'all' ? 'true' : 'false');
+
+        // Edit anti-overwrite lock: never blow away active editor DOM during polling
+        if (!force && isDraftEditingActive()) {
+          uiState.pendingDraftsRender = true;
+          updateEditLockBadge();
+          return;
+        }
+        uiState.pendingDraftsRender = false;
+        updateEditLockBadge();
+
+        const visibleDrafts = uiState.draftFilter === 'pending' ? pendingDrafts : drafts;
+        if (visibleDrafts.length === 0) {
+          const isPendingView = uiState.draftFilter === 'pending';
+          el.draftsList.innerHTML =
+            '<div class="empty-state">' +
+              '<div class="empty-icon" aria-hidden="true">' +
+                '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' +
+              '</div>' +
+              '<p class="empty-title">' + (isPendingView ? '当前暂无待审核草稿' : '暂无历史对话草稿记录') + '</p>' +
+              '<p class="empty-desc">' +
+                (isPendingView
+                  ? '副驾驶正在后台监听白名单好友消息，收到新来信后将自动生成草稿并推送至此。'
+                  : '系统尚未产生任何草稿或发送记录。') +
+              '</p>' +
+            '</div>';
+          return;
+        }
+
+        const chunks = visibleDrafts.map(function (draft) {
+          const idKey = String(draft.id);
+          const isDraft = draft.status === 'draft';
+          const serverText = getServerDraftText(draft);
+          const hasLocalEdit = isDraft && draftEdits.has(idKey);
+          const currentText = hasLocalEdit ? draftEdits.get(idKey) : serverText;
+          const isDirty = hasLocalEdit && currentText !== serverText;
+          const currentInstr = instrEdits.has(idKey)
+            ? instrEdits.get(idKey)
+            : (draft.user_instruction || '');
+          const bubbleCount = splitBubbleLines(currentText).length;
+          const isBusy = pendingKeys.has('draft:' + idKey);
+
+          let memeHtml = '';
+          if (draft.meme_tag && String(draft.meme_tag).trim()) {
+            const rawTag = String(draft.meme_tag).trim();
+            const memeSrc = '/api/meme?tag=' + encodeURIComponent(rawTag);
+            memeHtml =
+              '<div class="meme-preview" data-role="meme-box">' +
+                '<div class="meme-frame">' +
+                  '<img class="meme-img" data-role="meme-img" src="' + escapeHtml(memeSrc) + '" alt="表情包预览: ' + escapeHtml(rawTag) + '" referrerpolicy="no-referrer" />' +
+                '</div>' +
+                '<div class="meme-meta">' +
+                  '<span class="meme-label">附带梗图表情包</span>' +
+                  '<span class="meme-tag-text">#' + escapeHtml(rawTag) + '</span>' +
+                '</div>' +
+              '</div>';
+          }
+
+          let replyColumnHtml = '';
+          if (isDraft) {
+            replyColumnHtml =
+              '<div>' +
+                '<div class="section-kicker">' +
+                  '<span>拟发送回复（每行一条微信气泡）</span>' +
+                  '<span class="mono status-text-cyan" data-role="bubble-count" data-draft-id="' + escapeHtml(idKey) + '">共 ' + bubbleCount + ' 条气泡</span>' +
+                '</div>' +
+                '<div class="reply-editor-shell">' +
+                  '<div class="line-gutter" data-role="line-gutter" data-draft-id="' + escapeHtml(idKey) + '" aria-hidden="true">' +
+                    buildLineNumbersHtml(currentText) +
+                  '</div>' +
+                  '<textarea class="reply-textarea" data-role="draft-replies" data-draft-id="' + escapeHtml(idKey) + '" placeholder="每行输入一条微信气泡（Ctrl/Cmd + Enter 快捷批准发送）" aria-label="编辑给 ' + escapeHtml(draft.contact) + ' 的回复草稿" spellcheck="false">' +
+                    escapeHtml(currentText) +
+                  '</textarea>' +
+                '</div>' +
+              '</div>';
+          } else {
+            const finalLines = splitBubbleLines(serverText);
+            const isDiscarded = draft.status === 'discarded';
+            const bubblesMarkup = finalLines.length > 0
+              ? finalLines.map(function (line, idx) {
+                  return (
+                    '<div class="readonly-bubble' + (isDiscarded ? ' is-discarded' : '') + '">' +
+                      '<span class="bubble-index mono">' + String(idx + 1).padStart(2, '0') + '</span>' +
+                      '<span>' + escapeHtml(line) + '</span>' +
+                    '</div>'
+                  );
+                }).join('')
+              : '<div class="readonly-bubble is-discarded"><span>（无文本气泡）</span></div>';
+
+            replyColumnHtml =
+              '<div>' +
+                '<div class="section-kicker">' +
+                  '<span>' + (isDiscarded ? '已丢弃的草稿内容' : '最终发送气泡') + '</span>' +
+                  '<span class="mono">' + finalLines.length + ' 条</span>' +
+                '</div>' +
+                '<div class="readonly-bubbles">' + bubblesMarkup + '</div>' +
+              '</div>';
+          }
+
+          let actionsHtml = '';
+          if (isDraft) {
+            actionsHtml =
+              '<div class="draft-actions">' +
+                '<button type="button" class="btn btn-approve" data-action="approve-draft" data-draft-id="' + escapeHtml(idKey) + '" title="Ctrl/Cmd + Enter 快捷批准发送" aria-label="批准并发送草稿 #' + escapeHtml(idKey) + ' 给 ' + escapeHtml(draft.contact) + '"' + (isBusy ? ' disabled' : '') + '>' +
+                  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>' +
+                  '<span>' + (isBusy ? '处理中…' : '批准并发送') + '</span>' +
+                '</button>' +
+                '<div class="regen-group">' +
+                  '<input type="text" class="instruction-input" data-role="draft-instruction" data-draft-id="' + escapeHtml(idKey) + '" value="' + escapeHtml(currentInstr) + '" placeholder="重生成指引（如：更简短随意、委婉拒绝）" aria-label="给草稿 #' + escapeHtml(idKey) + ' 输入重生成指引" />' +
+                  '<button type="button" class="btn btn-secondary" data-action="regenerate-draft" data-draft-id="' + escapeHtml(idKey) + '" aria-label="重新生成草稿 #' + escapeHtml(idKey) + '"' + (isBusy ? ' disabled' : '') + '>' +
+                    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>' +
+                    '<span>重新生成</span>' +
+                  '</button>' +
+                '</div>' +
+                '<button type="button" class="btn btn-ghost-danger" data-action="discard-draft" data-draft-id="' + escapeHtml(idKey) + '" aria-label="丢弃草稿 #' + escapeHtml(idKey) + '"' + (isBusy ? ' disabled' : '') + '>丢弃</button>' +
+              '</div>';
+          }
+
+          return (
+            '<article class="draft-card' + (isDirty ? ' is-dirty' : '') + '" data-draft-card="' + escapeHtml(idKey) + '" data-status="' + escapeHtml(draft.status) + '">' +
+              '<div class="draft-card-head">' +
+                '<div class="draft-identity">' +
+                  '<span class="draft-contact">' + escapeHtml(draft.contact) + '</span>' +
+                  '<span class="draft-meta-sep" aria-hidden="true">·</span>' +
+                  '<span class="draft-meta-item mono">#' + escapeHtml(idKey) + '</span>' +
+                  '<span class="draft-meta-sep" aria-hidden="true">·</span>' +
+                  '<span class="draft-meta-item mono">' + escapeHtml(formatClock(draft.created_at)) + '</span>' +
+                  (draft.action ? '<span class="draft-meta-sep" aria-hidden="true">·</span><span class="draft-meta-item mono">' + escapeHtml(draft.action) + '</span>' : '') +
+                  (isDirty
+                    ? '<span class="dirty-tag">· 已本地修改</span><button type="button" class="btn-revert" data-action="revert-draft" data-draft-id="' + escapeHtml(idKey) + '" aria-label="还原草稿 #' + escapeHtml(idKey) + ' 的本地修改">还原修改</button>'
+                    : '') +
+                '</div>' +
+                '<span class="status-badge tone-' + escapeHtml(draft.status) + '">' + escapeHtml(statusLabel(draft.status)) + '</span>' +
+              '</div>' +
+              '<div class="draft-workspace">' +
+                '<div>' +
+                  '<div class="section-kicker">' +
+                    '<span>对方来信</span>' +
+                    '<span class="mono">' + escapeHtml(formatRelativeTime(draft.created_at)) + '</span>' +
+                  '</div>' +
+                  '<div class="incoming-bubble">' + escapeHtml(draft.incoming_text) + '</div>' +
+                  (draft.reason
+                    ? '<div class="draft-reason"><span class="draft-reason-label">决策依据：</span>' + escapeHtml(draft.reason) + '</div>'
+                    : '') +
+                  (draft.user_instruction && !isDraft
+                    ? '<div class="draft-reason"><span class="draft-reason-label">历史指引：</span>' + escapeHtml(draft.user_instruction) + '</div>'
+                    : '') +
+                  memeHtml +
+                '</div>' +
+                replyColumnHtml +
+              '</div>' +
+              actionsHtml +
+            '</article>'
+          );
+        });
+
+        el.draftsList.innerHTML = chunks.join('');
+      }
+
+      /* ==================== RENDER: SAFETY RADAR (HANDOFFS) ==================== */
+      function renderHandoffs(state) {
+        const handoffs = Array.isArray(state && state.handoffs) ? state.handoffs : [];
+        const pending = handoffs.filter(function (h) { return h.status === 'pending'; });
+
+        el.handoffsSummary.textContent = pending.length + ' 待处理';
+        el.filterHandoffPending.textContent = '待处理 (' + pending.length + ')';
+        el.filterHandoffAll.textContent = '全部 (' + handoffs.length + ')';
+        el.filterHandoffPending.setAttribute('aria-pressed', uiState.handoffFilter === 'pending' ? 'true' : 'false');
+        el.filterHandoffAll.setAttribute('aria-pressed', uiState.handoffFilter === 'all' ? 'true' : 'false');
+
+        const visible = uiState.handoffFilter === 'pending' ? pending : handoffs;
+        if (visible.length === 0) {
+          el.handoffsList.innerHTML =
+            '<div class="empty-state">' +
+              '<div class="empty-icon" aria-hidden="true">' +
+                '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>' +
+              '</div>' +
+              '<p class="empty-title">安全雷达全绿 · 暂无熔断告警</p>' +
+              '<p class="empty-desc">L1 敏感词防线与 L2 语义风控运行正常，无待接管会话。</p>' +
+            '</div>';
+          return;
+        }
+
+        el.handoffsList.innerHTML = visible.map(function (item) {
+          const idKey = String(item.id);
+          const isPending = item.status === 'pending';
+          const isBusy = pendingKeys.has('handoff:' + idKey);
+          const layerLabel = item.layer === 'L1' ? 'L1 规则拦截' : (item.layer === 'L2' ? 'L2 语义熔断' : String(item.layer || 'L?'));
+
+          return (
+            '<article class="handoff-card' + (isPending ? '' : ' is-resolved') + '" data-handoff-id="' + escapeHtml(idKey) + '">' +
+              '<div class="handoff-head">' +
+                '<div class="handoff-who">' +
+                  '<span class="layer-tag mono">' + escapeHtml(layerLabel) + '</span>' +
+                  '<span class="draft-contact">' + escapeHtml(item.contact) + '</span>' +
+                '</div>' +
+                '<span class="draft-meta-item mono">' + escapeHtml(formatClock(item.created_at)) + '</span>' +
+              '</div>' +
+              '<div class="handoff-reason">' + escapeHtml(item.reason) + '</div>' +
+              (item.snippet
+                ? '<div class="handoff-snippet">' + escapeHtml(item.snippet) + '</div>'
+                : '') +
+              '<div class="handoff-footer">' +
+                (isPending
+                  ? '<button type="button" class="btn btn-sm btn-resolve" data-action="resolve-handoff" data-handoff-id="' + escapeHtml(idKey) + '" aria-label="解除 ' + escapeHtml(item.contact) + ' 暂停并标记接管 #' + escapeHtml(idKey) + ' 已处理"' + (isBusy ? ' disabled' : '') + '>' +
+                      (isBusy ? '正在解除暂停…' : '解除暂停并标记已处理') +
+                    '</button>'
+                  : '<span class="draft-meta-item status-text-emerald">已人工处理完毕</span>') +
+              '</div>' +
+            '</article>'
+          );
+        }).join('');
+      }
+
+      /* ==================== RENDER: CONTACTS MATRIX ==================== */
+      function buildQuotaSvg(used, max) {
+        const safeMax = Math.max(1, Number(max) || 1);
+        const safeUsed = Math.max(0, Number(used) || 0);
+        const ratio = Math.min(1, safeUsed / safeMax);
+        const pctWidth = (ratio * 100).toFixed(2);
+        let fillColor = '#10B981';
+        if (ratio >= 1) fillColor = '#EF4444';
+        else if (ratio >= 0.75) fillColor = '#F59E0B';
+
+        return (
+          '<svg class="quota-svg" viewBox="0 0 200 8" preserveAspectRatio="none" role="img" aria-label="每小时配额已用 ' + escapeHtml(safeUsed) + ' / ' + escapeHtml(safeMax) + '">' +
+            '<rect x="0" y="1" width="200" height="6" rx="3" fill="rgba(148,163,184,0.14)"></rect>' +
+            '<rect x="0" y="1" width="' + (ratio * 200).toFixed(1) + '" height="6" rx="3" fill="' + fillColor + '"></rect>' +
+            '<line x1="50" y1="1" x2="50" y2="7" stroke="#070B12" stroke-width="1" stroke-opacity="0.55"></line>' +
+            '<line x1="100" y1="1" x2="100" y2="7" stroke="#070B12" stroke-width="1" stroke-opacity="0.55"></line>' +
+            '<line x1="150" y1="1" x2="150" y2="7" stroke="#070B12" stroke-width="1" stroke-opacity="0.55"></line>' +
+            '<title>' + escapeHtml(pctWidth) + '%</title>' +
+          '</svg>'
+        );
+      }
+
+      function renderContacts(state) {
+        const rawMap = (state && (state.contacts || (state.health && state.health.contacts))) || {};
+        const health = (state && state.health) || {};
+        const globalAutoReply = Boolean(health.auto_reply_enabled);
+        const allowEnv = health.allow_auto_send_env !== false;
+
+        const list = Object.keys(rawMap).map(function (key) {
+          const item = rawMap[key] || {};
+          return Object.assign({ name: key }, item);
+        });
+
+        // Sort: paused first, then enabled, then pinned, then alphabetical
+        list.sort(function (a, b) {
+          const aPaused = a.status === 'paused' ? 0 : 1;
+          const bPaused = b.status === 'paused' ? 0 : 1;
+          if (aPaused !== bPaused) return aPaused - bPaused;
+          const aEn = a.enabled ? 0 : 1;
+          const bEn = b.enabled ? 0 : 1;
+          if (aEn !== bEn) return aEn - bEn;
+          const aPin = a.pinned ? 0 : 1;
+          const bPin = b.pinned ? 0 : 1;
+          if (aPin !== bPin) return aPin - bPin;
+          return String(a.name).localeCompare(String(b.name), 'zh-CN');
+        });
+
+        const enabledCount = list.filter(function (c) { return Boolean(c.enabled); }).length;
+        el.contactsSummary.textContent = enabledCount + ' / ' + list.length + ' 启用';
+
+        if (list.length === 0) {
+          el.contactsList.innerHTML =
+            '<div class="empty-state">' +
+              '<p class="empty-title">白名单列表为空</p>' +
+              '<p class="empty-desc">请在本地配置文件中添加白名单好友。</p>' +
+            '</div>';
+          return;
+        }
+
+        el.contactsList.innerHTML = list.map(function (c) {
+          const name = String(c.name || '');
+          const isEnabled = Boolean(c.enabled);
+          const isPaused = c.status === 'paused';
+          const autoSend = Boolean(c.auto_send);
+          const canAutoSend = Boolean(c.can_auto_send);
+          const used = Number(c.replies_last_hour) || 0;
+          const max = Number(c.max_replies_per_hour) || 12;
+          const busyAuto = pendingKeys.has('contact-auto:' + name);
+          const busyUnpause = pendingKeys.has('contact-unpause:' + name);
+
+          let statusHtml = '<span class="contact-status-label status-text-emerald">在线托管</span>';
+          if (!isEnabled) {
+            statusHtml = '<span class="contact-status-label" style="color:var(--text-muted);">未启用</span>';
+          } else if (isPaused) {
+            statusHtml = '<span class="contact-status-label status-text-coral">已熔断暂停</span>';
+          }
+
+          let lockHtml = '<span class="lock-readout" style="color:var(--text-muted);">未加入托管</span>';
+          if (isEnabled) {
+            if (isPaused) {
+              lockHtml = '<span class="lock-readout status-text-coral">暂停中 · 禁止自动回</span>';
+            } else if (canAutoSend) {
+              lockHtml = '<span class="lock-readout status-text-amber">双锁已通 · 免审直发</span>';
+            } else if (autoSend && !allowEnv) {
+              lockHtml = '<span class="lock-readout status-text-amber">单人已开 · 环境变量锁定</span>';
+            } else if (autoSend && !globalAutoReply) {
+              lockHtml = '<span class="lock-readout status-text-cyan">单人已开 · 待开全局总闸</span>';
+            } else {
+              lockHtml = '<span class="lock-readout" style="color:var(--text-secondary);">人工审批模式</span>';
+            }
+          }
+
+          const pinnedMark = c.pinned
+            ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2.2" aria-label="置顶好友"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>'
+            : '';
+
+          return (
+            '<article class="contact-row' + (isPaused ? ' is-paused' : '') + (!isEnabled ? ' is-disabled' : '') + '" data-contact-card="' + escapeHtml(name) + '">' +
+              '<div class="contact-top">' +
+                '<div style="min-width:0;">' +
+                  '<div class="contact-name-line">' +
+                    pinnedMark +
+                    '<span class="contact-name">' + escapeHtml(name) + '</span>' +
+                  '</div>' +
+                  '<div class="contact-submeta">' +
+                    '<span>' + escapeHtml(c.relationship || '未设关系') + '</span>' +
+                    '<span aria-hidden="true">·</span>' +
+                    '<span>' + escapeHtml(voicePolicyLabel(c.voice_policy)) + '</span>' +
+                    (c.last_reply_at ? '<span aria-hidden="true">·</span><span class="mono">最近 ' + escapeHtml(formatRelativeTime(c.last_reply_at)) + '</span>' : '') +
+                  '</div>' +
+                '</div>' +
+                statusHtml +
+              '</div>' +
+              (isPaused && c.reason
+                ? '<div class="contact-pause-reason">暂停原因：' + escapeHtml(c.reason) + '</div>'
+                : '') +
+              '<div class="quota-block">' +
+                '<div class="quota-head">' +
+                  '<span>每小时限流配额</span>' +
+                  '<span class="mono">' + escapeHtml(used) + ' / ' + escapeHtml(max) + '</span>' +
+                '</div>' +
+                buildQuotaSvg(used, max) +
+              '</div>' +
+              '<div class="contact-controls">' +
+                lockHtml +
+                '<div class="contact-btn-group">' +
+                  (isEnabled
+                    ? '<button type="button" class="btn btn-sm ' + (autoSend ? 'btn-amber-outline' : 'btn-neutral') + '" data-action="toggle-contact-auto-send" data-contact="' + escapeHtml(name) + '" data-next="' + (autoSend ? 'false' : 'true') + '" aria-label="为 ' + escapeHtml(name) + ' ' + (autoSend ? '关闭免审批自动回' : '开启免审批自动回') + '"' + (busyAuto ? ' disabled' : '') + '>' +
+                        (busyAuto ? '切换中…' : (autoSend ? '关闭免审批自动回' : '开启免审批自动回')) +
+                      '</button>'
+                    : '') +
+                  (isPaused
+                    ? '<button type="button" class="btn btn-sm btn-ghost-danger" data-action="unpause-contact" data-contact="' + escapeHtml(name) + '" aria-label="解除 ' + escapeHtml(name) + ' 暂停状态"' + (busyUnpause ? ' disabled' : '') + '>' +
+                        (busyUnpause ? '解除中…' : '解除暂停') +
+                      '</button>'
+                    : '') +
+                '</div>' +
+              '</div>' +
+            '</article>'
+          );
+        }).join('');
+      }
+
+      /* ==================== STATE POLLING ==================== */
+      async function fetchState(options) {
+        const opts = options || {};
+        if (uiState.inFlightPoll && !opts.manual) return;
+        uiState.inFlightPoll = true;
+        if (opts.manual) el.btnManualRefresh.classList.add('is-spinning');
+
+        try {
+          const res = await fetch('/api/state', { cache: 'no-store' });
+          if (!res.ok) {
+            throw new Error('HTTP ' + res.status);
+          }
+          const data = await res.json();
+          uiState.data = data;
+          uiState.connected = true;
+          uiState.lastError = '';
+
+          renderDockAndTelemetry(data);
+          renderHandoffs(data);
+          renderContacts(data);
+          renderDrafts(data, Boolean(opts.forceDrafts));
+          triggerScanSweep();
+
+          if (opts.manual) {
+            showToast('info', '遥测状态已刷新', '已同步最新窗口句柄、草稿与白名单数据');
+          }
+        } catch (err) {
+          uiState.connected = false;
+          uiState.lastError = err && err.message ? err.message : '网络请求失败';
+          renderDockAndTelemetry(uiState.data || {});
+          if (opts.manual) {
+            showToast('error', '刷新失败', uiState.lastError);
+          }
+        } finally {
+          uiState.inFlightPoll = false;
+          el.btnManualRefresh.classList.remove('is-spinning');
+        }
+      }
+
+      function startPolling() {
+        if (uiState.pollTimer) window.clearInterval(uiState.pollTimer);
+        uiState.pollTimer = window.setInterval(function () {
+          fetchState({ manual: false, forceDrafts: false });
+        }, POLL_INTERVAL_MS);
+      }
+
+      /* ==================== ACTION HANDLERS ==================== */
+      async function handleApproveDraft(draftId) {
+        const key = 'draft:' + draftId;
+        if (pendingKeys.has(key)) return;
+
+        const card = el.draftsList.querySelector('[data-draft-card="' + CSS.escape(draftId) + '"]');
+        const textarea = card ? card.querySelector('textarea[data-role="draft-replies"]') : null;
+        const rawText = textarea ? textarea.value : (draftEdits.get(draftId) || '');
+        const replies = splitBubbleLines(rawText);
+
+        if (replies.length === 0) {
+          showToast('warning', '回复内容不能为空', '请至少保留一行有效文本再点击批准发送');
+          if (textarea) textarea.focus();
+          return;
+        }
+
+        pendingKeys.add(key);
+        renderDrafts(uiState.data, true);
+
+        try {
+          const result = await apiPost('/api/drafts/' + encodeURIComponent(draftId) + '/approve', {
+            replies: replies,
+          });
+          if (result.status === 409) {
+            showToast('warning', '草稿发送延后或已被处理', (result.data && result.data.error) || '请刷新确认最新草稿状态');
+          } else if (!result.ok || !result.data.ok) {
+            showToast('error', '批准发送失败', (result.data && result.data.error) || ('HTTP ' + result.status));
+          } else {
+            draftEdits.delete(draftId);
+            instrEdits.delete(draftId);
+            uiState.focusedDraftId = null;
+            if (result.data.interrupted) {
+              showToast('warning', '发送过程中被中断', '草稿 #' + draftId + ' 检测到键鼠接管或中断信号');
+            } else {
+              showToast('success', '已批准并发送', '草稿 #' + draftId + ' 共 ' + replies.length + ' 条气泡已发出');
+            }
+          }
+        } catch (err) {
+          showToast('error', '请求异常', err && err.message ? err.message : '网络错误');
+        } finally {
+          pendingKeys.delete(key);
+          await fetchState({ forceDrafts: true });
+        }
+      }
+
+      async function handleRegenerateDraft(draftId) {
+        const key = 'draft:' + draftId;
+        if (pendingKeys.has(key)) return;
+
+        const card = el.draftsList.querySelector('[data-draft-card="' + CSS.escape(draftId) + '"]');
+        const input = card ? card.querySelector('input[data-role="draft-instruction"]') : null;
+        const instruction = input ? input.value.trim() : (instrEdits.get(draftId) || '').trim();
+
+        pendingKeys.add(key);
+        renderDrafts(uiState.data, true);
+
+        try {
+          const result = await apiPost('/api/drafts/' + encodeURIComponent(draftId) + '/regenerate', {
+            instruction: instruction,
+          });
+          if (!result.ok || !result.data.ok) {
+            showToast('error', '重新生成失败', (result.data && result.data.error) || ('HTTP ' + result.status));
+          } else {
+            draftEdits.delete(draftId);
+            instrEdits.delete(draftId);
+            uiState.focusedDraftId = null;
+            showToast('success', '草稿已重新生成', instruction ? '已按指引「' + instruction + '」重写回复' : '已重新采样生成新草稿');
+          }
+        } catch (err) {
+          showToast('error', '请求异常', err && err.message ? err.message : '网络错误');
+        } finally {
+          pendingKeys.delete(key);
+          await fetchState({ forceDrafts: true });
+        }
+      }
+
+      async function handleDiscardDraft(draftId) {
+        const key = 'draft:' + draftId;
+        if (pendingKeys.has(key)) return;
+
+        pendingKeys.add(key);
+        renderDrafts(uiState.data, true);
+
+        try {
+          const result = await apiPost('/api/drafts/' + encodeURIComponent(draftId) + '/discard', {});
+          if (!result.ok) {
+            showToast('error', '丢弃草稿失败', (result.data && result.data.error) || ('HTTP ' + result.status));
+          } else {
+            draftEdits.delete(draftId);
+            instrEdits.delete(draftId);
+            uiState.focusedDraftId = null;
+            showToast('info', '草稿已丢弃', '草稿 #' + draftId + ' 已移出待审核队列');
+          }
+        } catch (err) {
+          showToast('error', '请求异常', err && err.message ? err.message : '网络错误');
+        } finally {
+          pendingKeys.delete(key);
+          await fetchState({ forceDrafts: true });
+        }
+      }
+
+      async function handleResolveHandoff(handoffId) {
+        const key = 'handoff:' + handoffId;
+        if (pendingKeys.has(key)) return;
+
+        pendingKeys.add(key);
+        renderHandoffs(uiState.data);
+
+        try {
+          const result = await apiPost('/api/handoffs/' + encodeURIComponent(handoffId) + '/resolve', {
+            unpause: true,
+          });
+          if (!result.ok) {
+            showToast('error', '解除失败', (result.data && result.data.error) || ('HTTP ' + result.status));
+          } else {
+            showToast('success', '已解除暂停并归档', '接管事件 #' + handoffId + ' 已标记处理并恢复好友托管');
+          }
+        } catch (err) {
+          showToast('error', '请求异常', err && err.message ? err.message : '网络错误');
+        } finally {
+          pendingKeys.delete(key);
+          await fetchState({ forceDrafts: false });
+        }
+      }
+
+      async function handleUnpauseContact(contactName) {
+        const key = 'contact-unpause:' + contactName;
+        if (pendingKeys.has(key)) return;
+
+        pendingKeys.add(key);
+        renderContacts(uiState.data);
+
+        try {
+          const result = await apiPost('/api/contacts/' + encodeURIComponent(contactName) + '/unpause', {});
+          if (!result.ok) {
+            showToast('error', '解除暂停失败', (result.data && result.data.error) || ('HTTP ' + result.status));
+          } else {
+            showToast('success', '好友已恢复托管', contactName + ' 的熔断暂停状态已解除');
+          }
+        } catch (err) {
+          showToast('error', '请求异常', err && err.message ? err.message : '网络错误');
+        } finally {
+          pendingKeys.delete(key);
+          await fetchState({ forceDrafts: false });
+        }
+      }
+
+      async function handleToggleContactAutoSend(contactName, nextEnabled) {
+        const key = 'contact-auto:' + contactName;
+        if (pendingKeys.has(key)) return;
+
+        pendingKeys.add(key);
+        renderContacts(uiState.data);
+
+        try {
+          const result = await apiPost('/api/contacts/' + encodeURIComponent(contactName) + '/auto-send', {
+            auto_send: nextEnabled,
+          });
+          if (!result.ok || !result.data.ok) {
+            showToast('error', '设置失败', (result.data && result.data.error) || ('HTTP ' + result.status));
+          } else {
+            const activeNow = Boolean(result.data.can_auto_send);
+            showToast(
+              nextEnabled ? 'warning' : 'info',
+              contactName + (nextEnabled ? ' 已开启免审批自动回' : ' 已关闭免审批自动回'),
+              nextEnabled
+                ? (activeNow ? '双锁全部就绪，后续来信将免审直发' : '单人开关已开启，打开顶部全局总闸后生效')
+                : '后续来信将进入人工草稿审核队列'
+            );
+          }
+        } catch (err) {
+          showToast('error', '请求异常', err && err.message ? err.message : '网络错误');
+        } finally {
+          pendingKeys.delete(key);
+          await fetchState({ forceDrafts: false });
+        }
+      }
+
+      async function handleGlobalToggle(kind) {
+        if (pendingKeys.has(kind)) return;
+        const health = (uiState.data && uiState.data.health) || {};
+        pendingKeys.add(kind);
+        renderDockAndTelemetry(uiState.data || {});
+
+        try {
+          if (kind === 'auto-reply') {
+            const next = !Boolean(health.auto_reply_enabled);
+            const res = await apiPost('/api/auto-reply', { enabled: next });
+            if (!res.ok || !res.data.ok) throw new Error((res.data && res.data.error) || ('HTTP ' + res.status));
+            showToast(
+              next ? 'warning' : 'info',
+              next ? '自动回话(免审批)已开启' : '自动回话(免审批)已关闭',
+              next ? '满足双锁条件的白名单好友将无需审草稿直发' : '已切回安全副驾驶人工审核模式'
+            );
+          } else if (kind === 'idle-guard') {
+            const next = !Boolean(health.idle_guard_enabled);
+            const res = await apiPost('/api/idle-guard', { enabled: next });
+            if (!res.ok || !res.data.ok) throw new Error((res.data && res.data.error) || ('HTTP ' + res.status));
+            showToast(
+              'info',
+              next ? '键鼠空闲保护已开启' : '键鼠空闲保护已关闭',
+              next ? '发送前将检测键鼠空闲，避免与人工操作冲突' : '已切为实时响应模式，批准后零等待发送'
+            );
+          } else if (kind === 'emergency-stop') {
+            const current = Boolean((uiState.data && uiState.data.emergency_stop) || health.emergency_stop);
+            const next = !current;
+            const res = await apiPost('/api/emergency-stop', { stopped: next });
+            if (!res.ok || !res.data.ok) throw new Error((res.data && res.data.error) || ('HTTP ' + res.status));
+            showToast(
+              next ? 'error' : 'success',
+              next ? '全局急停已拉闸' : '全局急停已解除',
+              next ? '所有自动回复与发送动作已立即中止' : '系统已恢复正常运行状态'
+            );
+          }
+        } catch (err) {
+          showToast('error', '控制指令执行失败', err && err.message ? err.message : '网络错误');
+        } finally {
+          pendingKeys.delete(kind);
+          await fetchState({ forceDrafts: false });
+        }
+      }
+
+      /* ==================== EVENT DELEGATION ==================== */
+      el.btnAutoReply.addEventListener('click', function () {
+        handleGlobalToggle('auto-reply');
+      });
+
+      el.btnIdleGuard.addEventListener('click', function () {
+        handleGlobalToggle('idle-guard');
+      });
+
+      el.btnEmergencyStop.addEventListener('click', function () {
+        handleGlobalToggle('emergency-stop');
+      });
+
+      el.alertStripAction.addEventListener('click', function () {
+        handleGlobalToggle('emergency-stop');
+      });
+
+      el.btnManualRefresh.addEventListener('click', function () {
+        fetchState({ manual: true, forceDrafts: false });
+      });
+
+      // Centralized delegated click handler (zero inline onclick)
+      document.addEventListener('click', function (event) {
+        const target = event.target.closest('[data-action]');
+        if (!target) return;
+
+        const action = target.dataset.action;
+        if (action === 'set-draft-filter') {
+          uiState.draftFilter = target.dataset.filter === 'all' ? 'all' : 'pending';
+          renderDrafts(uiState.data, true);
+        } else if (action === 'set-handoff-filter') {
+          uiState.handoffFilter = target.dataset.filter === 'all' ? 'all' : 'pending';
+          renderHandoffs(uiState.data);
+        } else if (action === 'approve-draft') {
+          handleApproveDraft(target.dataset.draftId || '');
+        } else if (action === 'regenerate-draft') {
+          handleRegenerateDraft(target.dataset.draftId || '');
+        } else if (action === 'discard-draft') {
+          handleDiscardDraft(target.dataset.draftId || '');
+        } else if (action === 'revert-draft') {
+          const did = target.dataset.draftId || '';
+          if (did) {
+            draftEdits.delete(did);
+            uiState.focusedDraftId = null;
+            renderDrafts(uiState.data, true);
+            showToast('info', '已还原草稿', '草稿 #' + did + ' 已恢复为服务端生成内容');
+          }
+        } else if (action === 'resolve-handoff') {
+          handleResolveHandoff(target.dataset.handoffId || '');
+        } else if (action === 'unpause-contact') {
+          handleUnpauseContact(target.dataset.contact || '');
+        } else if (action === 'toggle-contact-auto-send') {
+          handleToggleContactAutoSend(target.dataset.contact || '', target.dataset.next === 'true');
+        } else if (action === 'close-toast') {
+          const toastEl = target.closest('.toast-item');
+          if (toastEl) {
+            if (toastEl.dataset.timerId) window.clearTimeout(Number(toastEl.dataset.timerId));
+            toastEl.remove();
+          }
+        }
+      });
+
+      // Draft editing cache, live line-number gutter, and anti-overwrite lock
+      el.draftsList.addEventListener('input', function (event) {
+        const target = event.target;
+        if (!target || !target.dataset) return;
+        const draftId = target.dataset.draftId;
+        if (!draftId) return;
+
+        if (target.dataset.role === 'draft-replies') {
+          draftEdits.set(draftId, target.value);
+          const card = target.closest('[data-draft-card]');
+          if (card) {
+            card.classList.add('is-dirty');
+            const gutter = card.querySelector('[data-role="line-gutter"]');
+            if (gutter) gutter.innerHTML = buildLineNumbersHtml(target.value);
+            const counter = card.querySelector('[data-role="bubble-count"]');
+            if (counter) counter.textContent = '共 ' + splitBubbleLines(target.value).length + ' 条气泡';
+          }
+        } else if (target.dataset.role === 'draft-instruction') {
+          instrEdits.set(draftId, target.value);
+        }
+      });
+
+      el.draftsList.addEventListener('scroll', function (event) {
+        const target = event.target;
+        if (target && target.dataset && target.dataset.role === 'draft-replies') {
+          const card = target.closest('[data-draft-card]');
+          const gutter = card ? card.querySelector('[data-role="line-gutter"]') : null;
+          if (gutter) gutter.scrollTop = target.scrollTop;
+        }
+      }, true);
+
+      el.draftsList.addEventListener('focusin', function (event) {
+        const target = event.target;
+        if (
+          target &&
+          target.dataset &&
+          (target.dataset.role === 'draft-replies' || target.dataset.role === 'draft-instruction')
+        ) {
+          uiState.focusedDraftId = target.dataset.draftId || null;
+          updateEditLockBadge();
+        }
+      });
+
+      el.draftsList.addEventListener('focusout', function (event) {
+        const target = event.target;
+        if (
+          target &&
+          target.dataset &&
+          (target.dataset.role === 'draft-replies' || target.dataset.role === 'draft-instruction')
+        ) {
+          window.setTimeout(function () {
+            const active = document.activeElement;
+            const stillInEditor = Boolean(
+              active &&
+              active.dataset &&
+              (active.dataset.role === 'draft-replies' || active.dataset.role === 'draft-instruction')
+            );
+            if (!stillInEditor) {
+              uiState.focusedDraftId = null;
+              updateEditLockBadge();
+              if (uiState.pendingDraftsRender && uiState.data) {
+                renderDrafts(uiState.data, false);
+              }
+            }
+          }, 80);
+        }
+      });
+
+      el.draftsList.addEventListener('compositionstart', function () {
+        uiState.isComposing = true;
+        updateEditLockBadge();
+      });
+
+      el.draftsList.addEventListener('compositionend', function () {
+        uiState.isComposing = false;
+        updateEditLockBadge();
+      });
+
+      // Keyboard shortcuts: Ctrl/Cmd+Enter approves draft; Enter in instruction triggers regenerate
+      el.draftsList.addEventListener('keydown', function (event) {
+        const target = event.target;
+        if (!target || !target.dataset) return;
+        const draftId = target.dataset.draftId;
+        if (!draftId) return;
+
+        if (target.dataset.role === 'draft-replies' && (event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+          event.preventDefault();
+          handleApproveDraft(draftId);
+        } else if (target.dataset.role === 'draft-instruction' && event.key === 'Enter' && !uiState.isComposing) {
+          event.preventDefault();
+          handleRegenerateDraft(draftId);
+        }
+      });
+
+      // Safe fallback: hide meme preview container if /api/meme fails to load (zero inline onerror)
+      el.draftsList.addEventListener('error', function (event) {
+        const target = event.target;
+        if (target && target.dataset && target.dataset.role === 'meme-img') {
+          const box = target.closest('[data-role="meme-box"]');
+          if (box) box.style.display = 'none';
+        }
+      }, true);
+
+      /* ==================== BOOTSTRAP ==================== */
+      fetchState({ manual: false, forceDrafts: true });
+      startPolling();
+    })();
+  </script>
 </body>
 </html>
